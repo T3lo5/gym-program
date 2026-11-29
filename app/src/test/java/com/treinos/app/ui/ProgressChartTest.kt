@@ -1,5 +1,6 @@
 package com.treinos.app.ui
 
+import com.treinos.app.ui.appLocale
 import android.content.Context
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -34,6 +35,7 @@ class ProgressChartTest {
         val conf = context.resources.configuration
         conf.setLocale(Locale("pt", "BR"))
         context.resources.updateConfiguration(conf, context.resources.displayMetrics)
+        appLocale = Locale("pt", "BR")
     }
 
     private fun point(sessionId: Long, value: Double) = ProgressPoint(

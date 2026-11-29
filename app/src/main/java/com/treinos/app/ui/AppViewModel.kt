@@ -129,6 +129,7 @@ import kotlin.math.roundToInt
 import java.io.File
 import java.time.Instant
 import java.time.LocalDate
+import java.time.YearMonth
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 import java.time.temporal.ChronoField
@@ -560,6 +561,26 @@ class AppViewModel(
     val generateConfig: StateFlow<GenerateConfig?> = _generateConfig.asStateFlow()
 
     /**
+     * H6-5: rascunho em andamento da tela "Gerar" — persistido a cada mudança
+     * para sobreviver à rotação e à morte do processo. Limpo no submit
+     * bem-sucedido; `generateConfig` continua como a última config confirmada.
+     */
+    private val _generateDraft = MutableStateFlow(
+        GenerateConfigCodec.decode(preferences.generateDraftJson)
+    )
+    val generateDraft: StateFlow<GenerateConfig?> = _generateDraft.asStateFlow()
+
+    fun saveGenerateDraft(config: GenerateConfig) {
+        preferences.generateDraftJson = GenerateConfigCodec.encode(config)
+        _generateDraft.value = config
+    }
+
+    fun clearGenerateDraft() {
+        preferences.generateDraftJson = null
+        _generateDraft.value = null
+    }
+
+    /**
      * Equipamento disponível para a troca de exercício (bug relatado por
      * usuário): união do equipamento dos exercícios dos planos ativos com o da
      * última configuração de geração. Usar só `generateConfig` travava a lista
@@ -792,6 +813,9 @@ class AppViewModel(
 
     /** Segundos congelados pela pausa; usado pela retomada para recalcular o deadline. */
     private var pausedRemainingSeconds = 0
+
+    /** H6-2: total original do descanso — "Reiniciar" volta a ele, mesmo após +15 s. */
+    private var restOriginalTotalSeconds = 0
 
     /**
      * Job do tick de UI do descanso. Declarado junto do estado do descanso e
@@ -1102,7 +1126,10 @@ class AppViewModel(
 
     private fun publishWearState(session: com.treinos.app.data.local.SessionWithExercises, exerciseIndex: Int) {
         val rest = _restRemaining.value
+        // H6-2: pausa/retomada/estende viajam no estado publicado — o relógio
+        // usa o sinal para congelar ou reiniciar a própria contagem.
         val estado = WearSessionMapper.toWearState(session, exerciseIndex, rest)
+            .copy(restPaused = _restPaused.value)
         _wearState.value = estado
         // O fio que faltava desde o H2-2: o estado só existia no StateFlow
         // local, que ninguém consumia — o Data Layer nunca o recebia e o
@@ -1330,10 +1357,24 @@ class AppViewModel(
         _screen.value = Screen.Generate
     }
 
+    /** H6-5: mês pedido pelo drill-down do streak; null = preservar o estado da tela. */
+    private val _historyMonthRequest = MutableStateFlow<YearMonth?>(null)
+    val historyMonthRequest: StateFlow<YearMonth?> = _historyMonthRequest.asStateFlow()
+
     fun openHistory() {
+        _historyMonthRequest.value = null
         _backTarget.value = _screen.value
         _screen.value = Screen.History
     }
+
+    /** H6-5 regra 5: o streak abre o histórico no mês corrente (não no mês do best). */
+    fun openHistoryAt(month: YearMonth) {
+        _historyMonthRequest.value = month
+        _backTarget.value = _screen.value
+        _screen.value = Screen.History
+    }
+
+    fun openCurrentHistory() = openHistoryAt(YearMonth.now())
 
     fun openSettings() {
         _backTarget.value = _screen.value
@@ -1487,6 +1528,9 @@ class AppViewModel(
                 )
                 preferences.pendingGenerationV1 = PendingGenerationCodec.encode(envelope)
                 _pendingGeneration.value = envelope
+                // H6-5: geração submetida — o rascunho cumpriu o papel; a última
+                // config confirmada (`generateConfig`) continua disponível.
+                clearGenerateDraft()
 
                 _screen.value = Screen.Home
                 _message.value = context.getString(R.string.msg_generation_submitted)
@@ -1746,15 +1790,36 @@ class AppViewModel(
             return
         }
         if (_isReviewing.value) return
+        // H6-6 regra 5: revisão e geração assíncrona (H3-40) não rodam juntas.
+        if (_isGenerating.value) {
+            _message.value = context.getString(R.string.msg_review_busy)
+            return
+        }
         viewModelScope.launch {
             _isReviewing.value = true
+            // H6-6: limpa a proposta anterior antes de pedir a nova.
+            _reviewMessage.value = null
+            _reviewChanges.value = emptyList()
             try {
-                // 4 semanas = 28 dias: `Instant` não suporta ChronoUnit.WEEKS
-                // (UnsupportedTemporalTypeException) — a revisão quebrava sempre.
-                val cutoff = Instant.now().minus(28L, ChronoUnit.DAYS).toEpochMilli()
+                // H6-6 regra 2: a janela cobre o que foi feito DESDE o início do
+                // plano vigente (`createdAt`, o começo do ciclo atual — aceitar
+                // uma revisão cria um plano novo, logo o ciclo recomeça), com
+                // teto de 28 dias por chamada para planos longos/adiados.
+                val now = System.currentTimeMillis()
+                val maxWindowStart = now - REVIEW_WINDOW_MAX_DAYS * DAY_MILLIS
+                val planStart = plan.plan.createdAt
+                val cutoff = if (planStart > 0L) {
+                    maxOf(planStart, maxWindowStart)
+                } else {
+                    maxWindowStart
+                }
+                val spanDays = ((now - cutoff + DAY_MILLIS - 1) / DAY_MILLIS)
+                    .toInt()
+                    .coerceAtLeast(1)
+                val weeks = ((spanDays + 6) / 7).coerceIn(1, REVIEW_WINDOW_MAX_DAYS.toInt() / 7)
                 val sessionList = sessions.value.filter { it.session.startedAt >= cutoff }
                 val history = ReviewPlanHistory(
-                    weeks = 4,
+                    weeks = weeks,
                     adherence = if (sessionList.isEmpty()) 1.0 else {
                         sessionList.count { it.session.status == "completed" } / sessionList.size.toDouble()
                     },
@@ -1769,11 +1834,23 @@ class AppViewModel(
                         )
                     },
                 )
+                // H6-6 regra 4: pesos de uso (H3-42) quando existem; vazio fica
+                // omitido (o DTO usa `emptyMap()` como default do contrato).
+                val planExerciseIds = plan.days
+                    .flatMap { day -> day.exercises.map { it.exerciseId } }
+                    .distinct()
+                val weights = if (planExerciseIds.isEmpty()) {
+                    emptyMap()
+                } else {
+                    repository.usageWeightsForCatalog(planExerciseIds)
+                        .filterValues { it > 0 }
+                }
                 val response = repository.reviewPlan(
                     ReviewPlanRequest(
                         deviceId = preferences.deviceId,
                         plan = plan.toReviewPlanDto(),
                         history = history,
+                        exerciseWeights = weights,
                     )
                 )
                 pendingReview = response
@@ -1800,13 +1877,15 @@ class AppViewModel(
         viewModelScope.launch {
             try {
                 val main = mainPlan()?.plan
+                val reviewAfterWeeks = main?.reviewAfterWeeks ?: 4
                 val planId = repository.saveGeneratedPlan(
                     GeneratePlanResponse(
                         workout = response.workout,
                         source = response.source,
-                        nextReviewAt = main?.nextReviewAt
-                            ?: nextReviewAt(main?.reviewAfterWeeks ?: 4),
-                        reviewAfterWeeks = main?.reviewAfterWeeks ?: 4,
+                        // H6-6 regra 3: o ciclo novo recomeça agora — reaproveitar
+                        // a data antiga fazia a revisão nascer já atrasada.
+                        nextReviewAt = nextReviewAt(reviewAfterWeeks),
+                        reviewAfterWeeks = reviewAfterWeeks,
                     ),
                     kind = "main",
                 )
@@ -2549,6 +2628,7 @@ class AppViewModel(
         _restTotal.value = duration
         _restPaused.value = false
         pausedRemainingSeconds = 0
+        restOriginalTotalSeconds = duration
         preferences.restDeadlineAtMillis = deadline
         preferences.restTotalSeconds = duration
         _restRemaining.value = duration
@@ -2604,6 +2684,8 @@ class AppViewModel(
         preferences.restDeadlineAtMillis = 0L
         // H3-58: contagem congelada não tem notificação (nunca chegaria a zero).
         syncRestNotification()
+        // H6-2: o pulo congela junto com o celular.
+        syncWearState()
     }
 
     fun resumeRest() {
@@ -2614,6 +2696,8 @@ class AppViewModel(
         preferences.restDeadlineAtMillis = deadline
         restJob = viewModelScope.launch { tickRest() }
         syncRestNotification()
+        // H6-2: retomada republica o restante para o relógio.
+        syncWearState()
     }
 
     /** "+15 s" sem teto: empurra o deadline (ou o restante congelado, se pausado). */
@@ -2623,14 +2707,37 @@ class AppViewModel(
             pausedRemainingSeconds += seconds
         } else {
             val deadline = preferences.restDeadlineAtMillis
-            if (deadline <= 0L) return
+            if (deadline <= 0L) {
+                // H6-2: descanso já zerado — reconstrói o deadline em vez de
+                // descartar o toque. Usa o total salvo (ou 15 s se ele foi limpo)
+                // como base e soma o pedido.
+                val base = preferences.restTotalSeconds.takeIf { it > 0 }
+                    ?: restOriginalTotalSeconds.takeIf { it > 0 }
+                    ?: REST_EXTEND_SECONDS
+                startRest(base + seconds)
+                syncWearState()
+                return
+            }
             preferences.restDeadlineAtMillis = RestTimer.extend(deadline, seconds)
         }
         val total = (preferences.restTotalSeconds + seconds).coerceAtLeast(0)
         preferences.restTotalSeconds = total
         _restTotal.value = total
+        _restRemaining.value = if (_restPaused.value) pausedRemainingSeconds else RestTimer.remainingSeconds(
+            preferences.restDeadlineAtMillis,
+            System.currentTimeMillis(),
+        )
         // H3-58: estender limpa a notificação (mesmos caminhos da H3-26).
         restNotifier?.cancel()
+        // H6-2: estender republica a contagem para o relógio.
+        syncWearState()
+    }
+
+    /** H6-2: "Reiniciar" — volta ao total original do descanso, não ao acumulado. */
+    fun restartRest() {
+        if (_restPaused.value) pausedRemainingSeconds = 0
+        startRest(restOriginalTotalSeconds.takeIf { it > 0 } ?: REST_EXTEND_SECONDS)
+        syncWearState()
     }
 
     private fun clearRestState() {
@@ -3202,6 +3309,68 @@ class AppViewModel(
     }
 
     /**
+     * H6-5 regra 2: edita a medida existente com a **mesma** validação da
+     * criação. `measuredAt` e `source` vêm do registro original (o repositório
+     * faz UPDATE por id), então a série temporal não é reordenada. A foto pode
+     * ser trocada ou removida; o arquivo antigo é apagado quando deixa de ser
+     * referenciado.
+     */
+    suspend fun updateMeasurement(id: Long, draft: MeasurementDraft, photoPath: String?): Boolean {
+        val existing = measurements.value.firstOrNull { it.id == id }
+        if (existing == null) {
+            _measurementMessage.value = context.getString(R.string.msg_measurement_update_error)
+            return false
+        }
+        val parsedWeight = MeasurementValidator.parse(draft.weightKg)
+        val parsedBodyFat = MeasurementValidator.parse(draft.bodyFatPercent)
+        val parsedWaist = MeasurementValidator.parse(draft.waistCm)
+        val parsedChest = MeasurementValidator.parse(draft.chestCm)
+        val parsedArm = MeasurementValidator.parse(draft.armCm)
+        val parsedThigh = MeasurementValidator.parse(draft.thighCm)
+        val parsedHip = MeasurementValidator.parse(draft.hipCm)
+        val validation = MeasurementValidator.validate(
+            measuredAt = existing.measuredAt,
+            weightKg = parsedWeight,
+            bodyFatPercent = parsedBodyFat,
+            waistCm = parsedWaist,
+            chestCm = parsedChest,
+            armCm = parsedArm,
+            thighCm = parsedThigh,
+            hipCm = parsedHip,
+            nowMillis = System.currentTimeMillis(),
+        )
+        if (!validation.valid) {
+            _measurementMessage.value = validation.message
+            return false
+        }
+        return try {
+            val oldPhoto = existing.photoPath
+            repository.updateMeasurement(
+                id = id,
+                weightKg = parsedWeight,
+                bodyFatPercent = parsedBodyFat,
+                waistCm = parsedWaist,
+                chestCm = parsedChest,
+                armCm = parsedArm,
+                thighCm = parsedThigh,
+                hipCm = parsedHip,
+                photoPath = photoPath,
+                notes = draft.notes.trim(),
+            )
+            _pendingMeasurementPhoto.value = null
+            if (oldPhoto != null && oldPhoto != photoPath) {
+                withContext(Dispatchers.IO) { MeasurementPhotoStore.deletePhoto(context, oldPhoto) }
+            }
+            _measurementMessage.value = context.getString(R.string.msg_measurement_updated)
+            true
+        } catch (error: Exception) {
+            Log.w(TAG, "Falha ao atualizar medida corporal", error)
+            _measurementMessage.value = uiErrorMessage(error, context, R.string.msg_measurement_update_error)
+            false
+        }
+    }
+
+    /**
      * Exclui a medida e, junto, o arquivo da foto (regra 7) — arquivo ausente
      * não é erro. Registrar/apagar medida nunca altera o perfil (regra 13).
      */
@@ -3549,6 +3718,10 @@ class AppViewModel(
 
         // H3-35: atalho dinâmico "Retomar treino".
         private const val SHORTCUT_ID_RESUME = "resume_workout"
+
+        /** H6-6: teto da janela de histórico enviada na revisão (dias). */
+        private const val REVIEW_WINDOW_MAX_DAYS = 28L
+        private const val DAY_MILLIS = 24L * 60L * 60L * 1000L
 
         /** "+15 s" padrão da faixa de descanso (H3-26). */
         const val REST_EXTEND_SECONDS = 15

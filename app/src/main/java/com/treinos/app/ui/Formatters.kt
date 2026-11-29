@@ -10,23 +10,46 @@ import java.time.format.TextStyle
 import java.util.Locale
 import kotlin.math.roundToLong
 
-private val dateTimeFormatter = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm")
-private val dateFormatter = DateTimeFormatter.ofPattern("dd/MM/yyyy")
-private val shortDateFormatter = DateTimeFormatter.ofPattern("dd/MM")
-
 /** Locale da interface do app (per-app locale). Default = locale do aparelho. */
-var appLocale: Locale = Locale.getDefault()
+private var appLocaleOverride: Locale? = null
+var appLocale: Locale
+    get() = appLocaleOverride ?: Locale.getDefault()
+    set(value) { appLocaleOverride = value }
 private val ptBr = Locale.forLanguageTag("pt-BR")
+
+/**
+ * H6-3: datas e horas acompanham o locale do app. Os números de treino
+ * (carga/volume/1RM) continuam em pt-BR — decisão preservada da H3-33/H4-9.
+ */
+private fun isPortuguese(): Boolean = appLocale.language.equals("pt", ignoreCase = true)
+
+private fun dateTimeFormatter(): DateTimeFormatter = if (isPortuguese()) {
+    DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm", appLocale)
+} else {
+    DateTimeFormatter.ofPattern("MM/dd/yyyy, hh:mm a", appLocale)
+}
+
+private fun dateFormatter(): DateTimeFormatter = if (isPortuguese()) {
+    DateTimeFormatter.ofPattern("dd/MM/yyyy", appLocale)
+} else {
+    DateTimeFormatter.ofPattern("MM/dd/yyyy", appLocale)
+}
+
+private fun shortDateFormatter(): DateTimeFormatter = if (isPortuguese()) {
+    DateTimeFormatter.ofPattern("dd/MM", appLocale)
+} else {
+    DateTimeFormatter.ofPattern("MM/dd", appLocale)
+}
 
 fun formatDateTime(millis: Long): String =
     Instant.ofEpochMilli(millis)
         .atZone(ZoneId.systemDefault())
-        .format(dateTimeFormatter)
+        .format(dateTimeFormatter())
 
 fun formatIsoDateTime(isoDateTime: String?): String? {
     if (isoDateTime.isNullOrBlank()) return null
     return runCatching {
-        Instant.parse(isoDateTime).atZone(ZoneId.systemDefault()).format(dateTimeFormatter)
+        Instant.parse(isoDateTime).atZone(ZoneId.systemDefault()).format(dateTimeFormatter())
     }.getOrNull()
 }
 
@@ -42,7 +65,7 @@ fun formatDuration(seconds: Long): String {
 
 fun formatReviewDate(isoDate: String?): String? {
     if (isoDate.isNullOrBlank()) return null
-    return runCatching { LocalDate.parse(isoDate).format(dateFormatter) }.getOrNull()
+    return runCatching { LocalDate.parse(isoDate).format(dateFormatter()) }.getOrNull()
 }
 
 fun reviewIsDue(isoDate: String?): Boolean {
@@ -159,11 +182,12 @@ fun safeParseDate(isoDate: String?): LocalDate? = try {
     null
 }
 
-fun formatDateShort(date: LocalDate): String = date.format(shortDateFormatter)
+fun formatDateShort(date: LocalDate): String = date.format(shortDateFormatter())
 
 fun formatMonthYear(year: Int, month: Int): String {
-    val name = Month.of(month).getDisplayName(TextStyle.FULL, ptBr)
-    return name.replaceFirstChar { it.uppercaseChar() } + " de $year"
+    val name = Month.of(month).getDisplayName(TextStyle.FULL, appLocale)
+        .replaceFirstChar { it.uppercaseChar() }
+    return if (isPortuguese()) "$name de $year" else "$name $year"
 }
 
 /**

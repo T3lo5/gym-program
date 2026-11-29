@@ -84,14 +84,33 @@ fun ProgressLineChart(
             .fillMaxWidth()
             .semantics { this.contentDescription = chartDescription },
     ) {
+        val drawn = points.takeLast(MAX_DRAWN_POINTS)
+        val maxValue = max(drawn.maxOf { it.value }, 1.0)
+        Column(modifier = Modifier.fillMaxWidth()) {
+        // H6-5: eixo Y rotulado — o maior valor desenhado aparece no topo.
+        Text(
+            text = valueLabel(maxValue),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 4.dp),
+        )
         Canvas(modifier = Modifier.fillMaxWidth().height(ChartHeight)) {
-            val drawn = points.takeLast(MAX_DRAWN_POINTS)
-            val maxValue = max(drawn.maxOf { it.value }, 1.0)
             val stepX = size.width / (drawn.size - 1)
             val centers = drawn.mapIndexed { index, point ->
                 Offset(
                     x = stepX * index,
                     y = size.height * (1f - (point.value / maxValue).toFloat()),
+                )
+            }
+            // H6-5: gridlines em 25/50/75% dão referência visual sem texto
+            // desenhado no canvas (o rótulo do topo já diz a escala).
+            listOf(0.25f, 0.5f, 0.75f).forEach { fraction ->
+                val y = size.height * (1f - fraction)
+                drawLine(
+                    color = baselineColor.copy(alpha = 0.35f),
+                    start = Offset(0f, y),
+                    end = Offset(size.width, y),
+                    strokeWidth = 1.dp.toPx(),
                 )
             }
             // Linha de base (y = 0 do eixo).
@@ -113,6 +132,7 @@ fun ProgressLineChart(
             centers.forEach { center ->
                 drawCircle(color = lineColor, radius = PointRadius.toPx(), center = center)
             }
+        }
         }
     }
 }

@@ -1,5 +1,6 @@
 package com.treinos.app.ui
 
+import com.treinos.app.ui.appLocale
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -65,6 +66,7 @@ class A11yTest {
         val conf = context.resources.configuration
         conf.setLocale(Locale("pt", "BR"))
         context.resources.updateConfiguration(conf, context.resources.displayMetrics)
+        appLocale = Locale("pt", "BR")
     }
 
     @Test

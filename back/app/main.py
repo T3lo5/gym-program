@@ -632,6 +632,9 @@ class GenerateReviewRequest(BaseModel):
     deviceId: str = "default"
     plan: Dict[str, Any]
     history: Dict[str, Any] = Field(default_factory=dict)
+    # H6-6: aditivo e opcional — mesma semântica da geração (H3-42). App antigo
+    # não envia; request sem pesos mantém o comportamento atual.
+    exerciseWeights: Optional[Dict[str, int]] = None
 
 
 class GenerateReviewResponse(BaseModel):
@@ -1743,7 +1746,11 @@ async def review_plan_endpoint(request: GenerateReviewRequest):
     regras são determinísticas (fallback local); a IA não altera o plano sem
     confirmação.
     """
-    result = review_plan(request.plan, request.history or {})
+    result = review_plan(
+        request.plan,
+        request.history or {},
+        exercise_weights=request.exerciseWeights,
+    )
     return GenerateReviewResponse(
         workout=WorkoutPlanDTO(**result["workout"]),
         changes=result.get("changes", []),

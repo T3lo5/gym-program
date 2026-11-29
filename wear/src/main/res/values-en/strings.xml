@@ -53,4 +53,10 @@
     <string name="run_phase_work">Sprint</string>
     <string name="run_phase_recover">Recovery</string>
     <string name="run_interval_format">%1$s — %2$ds</string>
+    <!-- H6-2/H6-3: rest finished and localized units on the watch -->
+    <string name="wear_rest_finished_announcement">Rest finished</string>
+    <string name="unit_kg">kg</string>
+    <string name="unit_reps">reps</string>
+    <string name="run_distance_km_format">%1$s km</string>
+    <string name="run_pace_km_format">%1$s /km</string>
 </resources>

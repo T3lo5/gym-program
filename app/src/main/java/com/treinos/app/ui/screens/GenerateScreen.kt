@@ -37,6 +37,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -71,6 +73,9 @@ import com.treinos.app.ui.programs.programCatalog
 import androidx.compose.ui.res.stringResource
 import com.treinos.app.R
 import kotlinx.coroutines.delay
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 
 // H3-52: as opções guardam o valor do contrato + o recurso do rótulo; o texto
 // é resolvido na composição (`stringResource`) para seguir o idioma do app.
@@ -146,6 +151,25 @@ private fun labeledOptions(options: List<Pair<String, Int>>): List<Pair<String, 
 private fun <T> restored(value: T, allowed: List<T>, fallback: T): T =
     if (value in allowed) value else fallback
 
+/** H6-5: `Set<String>` sobrevive à rotação como lista (Bundle não salva Set). */
+private val stringSetSaver = Saver<Set<String>, List<String>>(
+    save = { it.toList() },
+    restore = { it.toSet() },
+)
+
+/** H6-5: rascunho das modalidades serializado em JSON (não são Parcelable). */
+private val modalityDraftsSaver = Saver<Map<String, ModalityDraft>, String>(
+    save = { drafts ->
+        Json.encodeToString(ListSerializer(ModalityDraft.serializer()), drafts.values.toList())
+    },
+    restore = { raw ->
+        runCatching {
+            Json.decodeFromString(ListSerializer(ModalityDraft.serializer()), raw)
+                .associateBy { it.type }
+        }.getOrDefault(emptyMap())
+    },
+)
+
 @Composable
 fun GenerateScreen(
     isGenerating: Boolean,
@@ -155,6 +179,10 @@ fun GenerateScreen(
     savedSex: String? = null,
     // H3-30: última configuração persistida, restaurada na abertura da tela.
     savedConfig: GenerateConfig? = null,
+    // H6-5: rascunho em andamento (vence `savedConfig`); persistido a cada
+    // mudança e limpo no submit bem-sucedido.
+    draftConfig: GenerateConfig? = null,
+    onDraftChange: (GenerateConfig) -> Unit = {},
     // H3-29: erro persistente na tela de origem, com "Tentar de novo".
     error: UiError? = null,
     onRetry: () -> Unit = {},
@@ -180,53 +208,56 @@ fun GenerateScreen(
         config: GenerateConfig,
     ) -> Unit,
 ) {
-    val initial = savedConfig ?: GenerateConfig.DEFAULT
-    var planKind by remember {
+    val initial = draftConfig ?: savedConfig ?: GenerateConfig.DEFAULT
+    // H6-5: todos os campos sobrevivem à rotação (`rememberSaveable`).
+    var planKind by rememberSaveable {
         mutableStateOf(if (initial.planKind == "extra") "extra" else "main")
     }
-    var goal by remember {
+    var goal by rememberSaveable {
         mutableStateOf(restored(initial.goal, goalOptions.map { it.first }, "hypertrophy"))
     }
     // Dias e duração válidos dependem do modo restaurado (H3-16).
     val validDays = if (planKind == "extra") 1..6 else 2..6
     val validDurations = if (planKind == "extra") complementaryDurationOptions else durationOptions
-    var daysPerWeek by remember {
+    var daysPerWeek by rememberSaveable {
         mutableStateOf(initial.daysPerWeek.takeIf { it in validDays } ?: 4)
     }
-    var level by remember {
+    var level by rememberSaveable {
         mutableStateOf(restored(initial.level, levelOptions.map { it.first }, "intermediate"))
     }
-    var equipment by remember {
+    var equipment by rememberSaveable(stateSaver = stringSetSaver) {
         mutableStateOf(
             initial.equipment.toSet().ifEmpty { GenerateConfig.DEFAULT_EQUIPMENT.toSet() }
         )
     }
-    var muscles by remember { mutableStateOf(initial.muscles.toSet()) }
-    var duration by remember {
+    var muscles by rememberSaveable(stateSaver = stringSetSaver) {
+        mutableStateOf(initial.muscles.toSet())
+    }
+    var duration by rememberSaveable {
         mutableStateOf(initial.sessionDurationMinutes.takeIf { it in validDurations } ?: 60)
     }
-    var reviewWeeks by remember {
+    var reviewWeeks by rememberSaveable {
         mutableStateOf(initial.reviewWeeks.takeIf { it in reviewOptions } ?: 4)
     }
-    var bodyWeightKgText by remember {
+    var bodyWeightKgText by rememberSaveable {
         mutableStateOf(initial.bodyWeightKgText.ifBlank { savedBodyWeightKg?.toString() ?: "" })
     }
-    var heightCmText by remember {
+    var heightCmText by rememberSaveable {
         mutableStateOf(initial.heightCmText.ifBlank { savedHeightCm?.toString() ?: "" })
     }
-    var sexChoice by remember { mutableStateOf(initial.sexChoice ?: savedSex) }
+    var sexChoice by rememberSaveable { mutableStateOf(initial.sexChoice ?: savedSex) }
     var profileErrors by remember { mutableStateOf(ProfileValidator.validateFields(null, null, null)) }
-    var environment by remember {
+    var environment by rememberSaveable {
         mutableStateOf(restored(initial.environment, environmentOptions.map { it.first }, "gym"))
     }
     // H3-30: perfil/sexo/revisão/ambiente ficam em "Mais opções", colapsado por padrão.
-    var showMoreOptions by remember { mutableStateOf(false) }
+    var showMoreOptions by rememberSaveable { mutableStateOf(false) }
     val isComplementary = planKind == "extra"
     // H4-10: programa aguardando confirmação para substituir o main ativo.
-    var pendingProgram by remember { mutableStateOf<String?>(null) }
+    var pendingProgram by rememberSaveable { mutableStateOf<String?>(null) }
 
     // Um draft por tipo de modalidade, restaurado da última configuração.
-    var modalityDrafts by remember {
+    var modalityDrafts by rememberSaveable(stateSaver = modalityDraftsSaver) {
         mutableStateOf(
             modalityTypes.map { (type, _) ->
                 type to (initial.draftsByType[type] ?: ModalityDraft(type = type))
@@ -302,6 +333,15 @@ fun GenerateScreen(
             modalityDrafts[type] ?: ModalityDraft(type = type)
         },
     )
+
+    // H6-5 regra 3: rascunho persistido a cada mudança — sobrevive a processo
+    // morto e é limpo pelo ViewModel no submit bem-sucedido.
+    LaunchedEffect(
+        planKind, goal, daysPerWeek, level, equipment, muscles, duration,
+        reviewWeeks, bodyWeightKgText, heightCmText, sexChoice, environment, modalityDrafts,
+    ) {
+        onDraftChange(currentConfig())
+    }
 
     Box(modifier = Modifier.fillMaxSize()) {
         Scaffold(

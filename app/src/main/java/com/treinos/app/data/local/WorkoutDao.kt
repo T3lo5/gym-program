@@ -344,6 +344,38 @@ interface WorkoutDao {
     @Insert
     suspend fun insertMeasurements(measurements: List<BodyMeasurementEntity>)
 
+    /**
+     * H6-5: UPDATE por id sem tocar em `measuredAt` nem `source` — editar uma
+     * medida não reordena a série temporal e não troca a origem do registro.
+     */
+    @Query(
+        """
+        UPDATE body_measurements
+        SET weightKg = :weightKg,
+            bodyFatPercent = :bodyFatPercent,
+            waistCm = :waistCm,
+            chestCm = :chestCm,
+            armCm = :armCm,
+            thighCm = :thighCm,
+            hipCm = :hipCm,
+            photoPath = :photoPath,
+            notes = :notes
+        WHERE id = :id
+        """,
+    )
+    suspend fun updateMeasurementFields(
+        id: Long,
+        weightKg: Double?,
+        bodyFatPercent: Double?,
+        waistCm: Double?,
+        chestCm: Double?,
+        armCm: Double?,
+        thighCm: Double?,
+        hipCm: Double?,
+        photoPath: String?,
+        notes: String,
+    )
+
     @Query("DELETE FROM body_measurements WHERE id = :id")
     suspend fun deleteMeasurement(id: Long)
 

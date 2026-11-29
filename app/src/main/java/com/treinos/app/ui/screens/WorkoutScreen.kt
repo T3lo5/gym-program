@@ -86,11 +86,14 @@ import com.treinos.app.data.media.ExerciseMedia
 import com.treinos.app.data.SwapResult
 import com.treinos.app.data.SwapScope
 import com.treinos.app.data.sessionSwapCandidates
+import com.treinos.app.ui.A11yTemplates
 import com.treinos.app.ui.HapticEvent
 import com.treinos.app.ui.KeepScreenOnEffect
+import com.treinos.app.ui.rememberA11yTemplates
 import com.treinos.app.ui.SetInput
 import com.treinos.app.ui.SetRecord
 import com.treinos.app.ui.DEFAULT_PLATE_INVENTORY
+import com.treinos.app.ui.components.ConfirmationDialog
 import com.treinos.app.ui.components.EmptyState
 import com.treinos.app.ui.components.ExerciseImage
 import com.treinos.app.ui.components.ModalityBadge
@@ -138,6 +141,8 @@ fun WorkoutScreen(
     onPauseRest: () -> Unit = {},
     onResumeRest: () -> Unit = {},
     onExtendRest: () -> Unit = {},
+    // H6-2: reconstrói o deadline quando o descanso já zerou.
+    onRestartRest: () -> Unit = {},
     exerciseMedia: Map<String, ExerciseMedia> = emptyMap(),
     progressionSuggestions: Map<String, ProgressionSuggestion> = emptyMap(),
     personalRecords: Map<String, PersonalRecord> = emptyMap(),
@@ -166,25 +171,54 @@ fun WorkoutScreen(
     // (Bundle-friendly) e rederivamos os objetos da sessão a cada composição.
     var exerciseToLogId by rememberSaveable { mutableStateOf<Long?>(null) }
     var editSetId by rememberSaveable { mutableStateOf<Long?>(null) }
-    // H4-1: o selo de PR é por sessão — uma vez batido, fica no card do
-    // exercício até o fim da sessão, mesmo que a série seguinte não seja PR.
-    var prSessionExercises by remember(session?.session?.id) { mutableStateOf(emptySet<String>()) }
+    // H6-2: selo de PR derivado das séries salvas. `achievedAtMillis` do PR é
+    // o início da sessão que bateu o recorde — basta casar com a sessão atual.
+    // Sobrevive à rotação e a processo morto, sem estado local volátil.
+    val prSessionExercises = remember(session?.session?.startedAt, personalRecords) {
+        val startedAt = session?.session?.startedAt
+        if (startedAt == null) {
+            emptySet()
+        } else {
+            personalRecords.filterValues { record -> record.achievedAtMillis == startedAt }.keys
+        }
+    }
     val exerciseToLog = session?.exercises?.firstOrNull { it.exercise.id == exerciseToLogId }
     val editTarget = editSetId?.let { setId ->
         session?.exercises
             ?.firstOrNull { candidate -> candidate.sets.any { it.id == setId } }
             ?.let { exercise -> exercise to exercise.sets.first { it.id == setId } }
     }
-    var setToDelete by remember { mutableStateOf<SetLogEntity?>(null) }
-    var showFinishConfirm by remember { mutableStateOf(false) }
-    var showAbandonConfirm by remember { mutableStateOf(false) }
-    var scrollTargetIndex by remember { mutableStateOf<Int?>(null) }
+    // H6-2: confirmações e índice de rolagem sobrevivem à rotação. Guardamos
+    // apenas ids/Boolean/Int (Bundle-friendly) e rederivamos a entidade.
+    var setToDeleteId by rememberSaveable { mutableStateOf<Long?>(null) }
+    val setToDelete = setToDeleteId?.let { id ->
+        session?.exercises?.firstNotNullOfOrNull { exercise ->
+            exercise.sets.firstOrNull { it.id == id }
+        }
+    }
+    var showFinishConfirm by rememberSaveable { mutableStateOf(false) }
+    var showAbandonConfirm by rememberSaveable { mutableStateOf(false) }
+    var scrollTargetIndex by rememberSaveable { mutableStateOf<Int?>(null) }
     var setSavedAnnouncement by remember { mutableStateOf<String?>(null) }
+    // H6-2: "+ série" abre o diálogo sem pré-preencher da última série e sem
+    // avançar de exercício; o id sobrevive à rotação como o resto dos flags.
+    var extraSetForId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var lastLoggedExerciseId by rememberSaveable { mutableStateOf<String?>(null) }
+    var prBanner by remember { mutableStateOf<String?>(null) }
 
     // Troca de exercício durante o treino em andamento (H3-41/H3-42).
-    var showSwapConfirm by remember { mutableStateOf(false) }
-    var swapTargetId by remember { mutableStateOf<Long?>(null) }
+    var showSwapConfirm by rememberSaveable { mutableStateOf(false) }
+    var swapTargetId by rememberSaveable { mutableStateOf<Long?>(null) }
     val listState = rememberLazyListState()
+    // H6-3: descrições de TalkBack resolvidas dos recursos do idioma atual.
+    val a11y = rememberA11yTemplates()
+
+    LaunchedEffect(prBanner) {
+        if (prBanner != null) {
+            kotlinx.coroutines.delay(3_000)
+            prBanner = null
+        }
+    }
 
     // H4-11: alvo do diálogo de nota em rememberSaveable (padrão H3-31) —
     // guardamos ids (Bundle-friendly) e rederivamos os objetos da sessão a
@@ -212,11 +246,50 @@ fun WorkoutScreen(
     // Sessão ativa mantém a tela acesa (H3-26); ao sair da tela a flag é liberada.
     KeepScreenOnEffect(enabled = session != null)
 
+    val sortedSessionExercises = remember(session) {
+        session?.exercises?.sortedBy { it.exercise.exerciseOrder }.orEmpty()
+    }
+    // H6-2: após registrar série de membro não-último do superset, a lista
+    // rola até o próximo membro (item 0 é o resumo). Declarado depois de
+    // `supersetMembership`/`sortedSessionExercises` porque deriva de ambos.
+    fun markLogged(exercise: SessionExerciseWithSets) {
+        lastLoggedExerciseId = exercise.exercise.exerciseId
+        val membership = supersetMembership[exercise.exercise.exerciseId] ?: return
+        val (_, memberIndex, group) = membership
+        val nextId = group.exerciseIds.getOrNull(memberIndex + 1) ?: return
+        val nextIndex = sortedSessionExercises.indexOfFirst { it.exercise.exerciseId == nextId }
+        if (nextIndex >= 0) scrollTargetIndex = nextIndex + 1
+    }
+
+    // H6-2: exercício corrente = primeiro com séries pendentes. O destaque e a
+    // rolagem na entrada usam a mesma regra do botão "próximo" (H3-27).
+    val currentExerciseIndex = sortedSessionExercises.indexOfFirst { !exerciseIsCompleted(it) }
+    val currentExerciseId = sortedSessionExercises.getOrNull(currentExerciseIndex)?.exercise?.id
+
+    // H6-2: ao abrir/retomar uma sessão já começada, rola uma vez até o
+    // exercício corrente (item 0 é o card de resumo).
+    LaunchedEffect(session?.session?.id) {
+        if (currentExerciseIndex > 0) {
+            listState.scrollToItem(currentExerciseIndex + 1)
+        }
+    }
+
     // "Exercício concluído — próximo" (H3-27): rola a lista até o próximo
     // exercício com séries pendentes.
     LaunchedEffect(scrollTargetIndex) {
         scrollTargetIndex?.let { listState.animateScrollToItem(it) }
         scrollTargetIndex = null
+    }
+
+    // H6-2: "A seguir: <nome>" do próximo membro do superset. Derivado do
+    // último exercício registrado — fora de grupo ou último membro → nada.
+    val nextSupersetName = remember(lastLoggedExerciseId, supersetMembership, sortedSessionExercises) {
+        val membership = lastLoggedExerciseId?.let { supersetMembership[it] } ?: return@remember null
+        val (_, memberIndex, group) = membership
+        val nextId = group.exerciseIds.getOrNull(memberIndex + 1) ?: return@remember null
+        val nextExercise = sortedSessionExercises.firstOrNull { it.exercise.exerciseId == nextId }
+            ?: return@remember null
+        nextExercise.exercise.exerciseName.ifBlank { null }
     }
 
     Scaffold(
@@ -251,8 +324,11 @@ fun WorkoutScreen(
                             remaining = restRemaining,
                             total = restTotal,
                             paused = restPaused,
+                            a11y = a11y,
+                            nextUp = if (restRemaining != null && restRemaining <= 0) null else nextSupersetName,
                             onSkip = onSkipRest,
                             onExtend = onExtendRest,
+                            onRestart = onRestartRest,
                             onTogglePause = if (restPaused) onResumeRest else onPauseRest,
                         )
                     }
@@ -282,6 +358,26 @@ fun WorkoutScreen(
                     .size(0.dp)
                     .semantics { liveRegion = LiveRegionMode.Polite },
             )
+        }
+        // H6-2: banner efêmero de novo recorde (3 s), além do háptico e do selo.
+        prBanner?.let { banner ->
+            Card(
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                ),
+                modifier = Modifier.padding(horizontal = 16.dp),
+            ) {
+                Text(
+                    text = banner,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(TreinosSpacing.spaceM)
+                        .semantics { liveRegion = LiveRegionMode.Polite },
+                )
+            }
         }
 
         val current = session
@@ -367,11 +463,11 @@ fun WorkoutScreen(
                                         current = done.toFloat(),
                                         range = 0f..planned.coerceAtLeast(1).toFloat(),
                                     )
-                                    stateDescription = progressStateDescription(done, planned)
+                                    stateDescription = progressStateDescription(done, planned, a11y)
                                 },
                             )
                             Text(
-                                text = progressStateDescription(done, planned),
+                                text = progressStateDescription(done, planned, a11y),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer,
                             )
@@ -419,10 +515,12 @@ fun WorkoutScreen(
                     ExerciseCard(
                         exercise = exercise,
                         media = exerciseMedia[exercise.exercise.exerciseId],
+                        a11y = a11y,
                         onLogSet = { exerciseToLogId = exercise.exercise.id },
                         onRepeatLastSet = { reps, weight, rpe ->
                             // H4-4: repetir registra série de trabalho (normal) —
                             // a última série pode ser aquecimento.
+                            markLogged(exercise)
                             onLogSet(exercise, SetInput(reps = reps, weightKg = weight, rpe = rpe))
                         },
                         repeatHaptic = { reps, weight, rpe ->
@@ -435,7 +533,7 @@ fun WorkoutScreen(
                                 rpe = rpe,
                             )
                             if (isPersonalRecord(candidate, personalRecords[exercise.exercise.exerciseId])) {
-                                prSessionExercises = prSessionExercises + exercise.exercise.exerciseId
+                                // H6-2: selo derivado — nenhuma mutação local
                                 HapticEvent.PersonalRecord
                             } else {
                                 HapticEvent.RepeatLastSet
@@ -477,6 +575,11 @@ fun WorkoutScreen(
                         suggestion = progressionSuggestions[exercise.exercise.exerciseId],
                         canApplyProgression = exercise.exercise.id in applicableProgressions,
                         onApplyProgression = { onApplyProgression(exercise) },
+                        isCurrent = exercise.exercise.id == currentExerciseId,
+                        onAddExtraSet = {
+                            extraSetForId = exercise.exercise.id
+                            exerciseToLogId = exercise.exercise.id
+                        },
                     )
                 }
 
@@ -496,9 +599,16 @@ fun WorkoutScreen(
         // H6-1: o pré-preenchimento usa a última série de TRABALHO — aquecimento
         // não vira "última série"; sem série de trabalho, a cascata cai no alvo
         // do plano / sugestão (valores nulos seguem o fluxo existente).
-        val last = exercise.sets
-            .filter { it.setType != SET_TYPE_WARMUP }
-            .maxByOrNull { it.setNumber }
+        // H6-2: "+ série" abre vazio — só o alvo/carga do plano como cascata,
+        // nunca a última série registrada, e sem avançar de exercício.
+        val isExtraSet = extraSetForId == exercise.exercise.id
+        val last = if (isExtraSet) {
+            null
+        } else {
+            exercise.sets
+                .filter { it.setType != SET_TYPE_WARMUP }
+                .maxByOrNull { it.setNumber }
+        }
         // H3-52: os templates do anúncio são resolvidos na composição — o
         // callback roda fora dela e não pode chamar `stringResource`.
         val savedDetailTemplate = stringResource(R.string.workout_set_saved_detail)
@@ -506,16 +616,25 @@ fun WorkoutScreen(
         val prSavedTemplate = stringResource(R.string.workout_set_saved_pr)
         val prSavedDetailTemplate = stringResource(R.string.workout_set_saved_pr_detail)
         val repsTemplate = stringResource(R.string.common_reps_short)
+        // H6-2: templates do selo de PR hoistados — `onConfirm` não é @Composable.
+        val prBannerTemplate = stringResource(R.string.workout_pr_banner)
+        val prSeal = stringResource(R.string.workout_pr_seal)
         SetEditDialog(
             // H3-31: chave por diálogo — reabrir para outra série não herda o
             // rascunho da anterior, e girar não perde o que foi digitado.
-            key = "log-${exercise.exercise.id}-${exercise.sets.size + 1}",
+            key = "log-${exercise.exercise.id}-${exercise.sets.size + 1}-${if (isExtraSet) "extra" else "normal"}",
             title = stringResource(
                 R.string.workout_set_dialog_title,
                 exercise.sets.size + 1,
                 exercise.exercise.exerciseName,
             ),
-            helper = stringResource(R.string.workout_set_dialog_helper, exercise.exercise.plannedSets),
+            helper = exercise.exercise.targetReps.takeIf { it.isNotBlank() }?.let { alvo ->
+                stringResource(
+                    R.string.workout_set_dialog_helper_target,
+                    exercise.exercise.plannedSets,
+                    alvo,
+                )
+            } ?: stringResource(R.string.workout_set_dialog_helper, exercise.exercise.plannedSets),
             suggestion = progressionSuggestions[exercise.exercise.exerciseId]
                 ?.takeIf { it.action != ProgressionAction.NONE },
             initialReps = last?.reps?.toString().orEmpty(),
@@ -533,7 +652,10 @@ fun WorkoutScreen(
             initialRpe = last?.rpe?.let { formatDecimal(it, 1) }.orEmpty(),
             confirmLabel = stringResource(R.string.workout_set_dialog_save),
             onDelete = null,
-            onDismiss = { exerciseToLogId = null },
+            onDismiss = {
+                exerciseToLogId = null
+                extraSetForId = null
+            },
             confirmHaptic = { input ->
                 // H4-1: PR substitui o SetSaved na mesma confirmação (um háptico).
                 val candidate = RecordSet(
@@ -544,7 +666,7 @@ fun WorkoutScreen(
                     rpe = input.rpe,
                 )
                 if (isPersonalRecord(candidate, personalRecords[exercise.exercise.exerciseId])) {
-                    prSessionExercises = prSessionExercises + exercise.exercise.exerciseId
+                    // H6-2: selo derivado — nenhuma mutação local
                     HapticEvent.PersonalRecord
                 } else {
                     HapticEvent.SetSaved
@@ -572,8 +694,20 @@ fun WorkoutScreen(
                         detalhe.isNotBlank() -> String.format(savedDetailTemplate, nextSetNumber, detalhe)
                         else -> String.format(savedTemplate, nextSetNumber)
                     }
+                if (bateuPr) {
+                    val partesBanner = listOfNotNull(
+                        input.weightKg?.let { formatKg(it) },
+                        input.reps?.let { String.format(repsTemplate, it) },
+                    )
+                    prBanner = String.format(
+                        prBannerTemplate,
+                        partesBanner.joinToString(" × ").ifBlank { prSeal },
+                    )
+                }
+                markLogged(exercise)
                 onLogSet(exercise, input)
                 exerciseToLogId = null
+                extraSetForId = null
             },
             // H4-5: atalho de anilhas só para equipamento carregado com anilhas.
             plateInventory = if (
@@ -598,7 +732,7 @@ fun WorkoutScreen(
             initialSetType = set.setType,
             initialRir = set.rir?.toString().orEmpty(),
             confirmLabel = stringResource(R.string.workout_set_dialog_save_changes),
-            onDelete = { setToDelete = set },
+            onDelete = { setToDeleteId = set.id },
             onDismiss = { editSetId = null },
             onConfirm = { input ->
                 onUpdateSet(set, input)
@@ -616,94 +750,55 @@ fun WorkoutScreen(
         )
     }
 
-    setToDelete?.let { set ->
-        AlertDialog(
-            onDismissRequest = { setToDelete = null },
-            title = { Text(stringResource(R.string.workout_set_delete_title)) },
-            text = {
-                Text(
-                    stringResource(R.string.workout_set_delete_body, set.setNumber)
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        onDeleteSet(set)
-                        setToDelete = null
-                        editSetId = null
-                    },
-                    modifier = Modifier.minimumInteractiveComponentSize(),
-                ) {
-                    Text(stringResource(R.string.common_delete), color = MaterialTheme.colorScheme.error)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { setToDelete = null }, modifier = Modifier.minimumInteractiveComponentSize()) {
-                    Text(stringResource(R.string.common_cancel))
-                }
-            },
-        )
-    }
+    // H6-4: confirmação destrutiva unificada (o comportamento continua o mesmo).
+    ConfirmationDialog(
+        visible = setToDelete != null,
+        onDismiss = { setToDeleteId = null },
+        onConfirm = {
+            setToDelete?.let { set ->
+                onDeleteSet(set)
+                editSetId = null
+            }
+        },
+        title = stringResource(R.string.workout_set_delete_title),
+        message = setToDelete?.let { stringResource(R.string.workout_set_delete_body, it.setNumber) }.orEmpty(),
+        confirmLabel = stringResource(R.string.common_delete),
+        isDestructive = true,
+    )
 
     if (showFinishConfirm) {
         val done = session?.exercises?.sumOf { it.sets.size } ?: 0
         val planned = session?.exercises?.sumOf { it.exercise.plannedSets } ?: 0
         val haptics = LocalHapticFeedback.current
-        AlertDialog(
-            onDismissRequest = { showFinishConfirm = false },
-            title = { Text(stringResource(R.string.workout_finish_title)) },
-            text = {
-                Text(
-                    stringResource(R.string.workout_finish_body, done, planned)
-                )
+        ConfirmationDialog(
+            visible = true,
+            onDismiss = { showFinishConfirm = false },
+            onConfirm = {
+                haptics.performHapticFeedback(hapticFeedbackForEvent(HapticEvent.WorkoutFinished))
+                showFinishConfirm = false
+                onFinish()
             },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        haptics.performHapticFeedback(hapticFeedbackForEvent(HapticEvent.WorkoutFinished))
-                        showFinishConfirm = false
-                        onFinish()
-                    },
-                    modifier = Modifier.minimumInteractiveComponentSize(),
-                ) {
-                    Text(stringResource(R.string.workout_finish_confirm))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showFinishConfirm = false }, modifier = Modifier.minimumInteractiveComponentSize()) {
-                    Text(stringResource(R.string.common_cancel))
-                }
-            },
+            title = stringResource(R.string.workout_finish_title),
+            message = stringResource(R.string.workout_finish_body, done, planned),
+            confirmLabel = stringResource(R.string.workout_finish_confirm),
+            isDestructive = false,
         )
     }
 
     if (showAbandonConfirm) {
         val haptics = LocalHapticFeedback.current
-        AlertDialog(
-            onDismissRequest = { showAbandonConfirm = false },
-            title = { Text(stringResource(R.string.home_abandon_title)) },
-            text = {
-                Text(
-                    stringResource(R.string.home_abandon_body)
-                )
+        ConfirmationDialog(
+            visible = true,
+            onDismiss = { showAbandonConfirm = false },
+            onConfirm = {
+                haptics.performHapticFeedback(hapticFeedbackForEvent(HapticEvent.WorkoutAbandoned))
+                showAbandonConfirm = false
+                onAbandon()
             },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        haptics.performHapticFeedback(hapticFeedbackForEvent(HapticEvent.WorkoutAbandoned))
-                        showAbandonConfirm = false
-                        onAbandon()
-                    },
-                    modifier = Modifier.minimumInteractiveComponentSize(),
-                ) {
-                    Text(stringResource(R.string.home_abandon_confirm), color = MaterialTheme.colorScheme.error)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showAbandonConfirm = false }, modifier = Modifier.minimumInteractiveComponentSize()) {
-                    Text(stringResource(R.string.common_cancel))
-                }
-            },
+            title = stringResource(R.string.home_abandon_title),
+            message = stringResource(R.string.home_abandon_body),
+            confirmLabel = stringResource(R.string.home_abandon_confirm),
+            isDestructive = true,
         )
     }
 
@@ -803,13 +898,18 @@ private fun SwapExerciseSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
     ) {
+        // H6-2: candidatos rolam; escopo e ações ficam fixos no rodapé.
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .imePadding(),
+        ) {
         LazyColumn(
             modifier = Modifier
                 .fillMaxWidth()
-                .imePadding()
+                .weight(1f)
                 .testTag("swap_sheet_list")
-                .padding(horizontal = 16.dp)
-                .padding(bottom = 16.dp),
+                .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             item {
@@ -984,21 +1084,22 @@ private fun SwapExerciseSheet(
                 }
             }
 
-            item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
-                ) {
-                    TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel)) }
-                    Button(
-                        onClick = { selected?.let { onConfirm(it.id, scope) } },
-                        enabled = selected != null,
-                        modifier = Modifier.padding(start = 8.dp),
-                    ) {
-                        Text(stringResource(R.string.workout_swap_confirm))
-                    }
-                }
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.End,
+        ) {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel)) }
+            Button(
+                onClick = { selected?.let { onConfirm(it.id, scope) } },
+                enabled = selected != null,
+                modifier = Modifier.padding(start = 8.dp),
+            ) {
+                Text(stringResource(R.string.workout_swap_confirm))
             }
+        }
         }
     }
 }
@@ -1013,8 +1114,11 @@ private fun RestBar(
     remaining: Int,
     total: Int,
     paused: Boolean,
+    a11y: A11yTemplates = A11yTemplates.LEGACY_PT,
+    nextUp: String? = null,
     onSkip: () -> Unit,
     onExtend: () -> Unit,
+    onRestart: () -> Unit = {},
     onTogglePause: () -> Unit,
 ) {
     val announce = timerShouldAnnounce(remaining)
@@ -1054,7 +1158,7 @@ private fun RestBar(
                 stateDescription = when {
                     finished -> restStateDone
                     paused -> restStatePaused
-                    else -> restStateDescription(remaining, total)
+                    else -> restStateDescription(remaining, total, a11y)
                 }
                 if (announce) liveRegion = LiveRegionMode.Polite
             },
@@ -1068,10 +1172,17 @@ private fun RestBar(
                         .semantics { liveRegion = LiveRegionMode.Polite },
                 )
             }
+            // H6-4: número em headlineLarge (leitura rápida) e frase de estado
+            // em labelMedium — o liveRegion da Column continua intacto.
+            Text(
+                text = formatSeconds(remaining.coerceAtLeast(0)),
+                style = MaterialTheme.typography.headlineLarge,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+            )
             Text(
                 text = message,
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onPrimaryContainer,
             )
             if (!finished) {
@@ -1084,6 +1195,14 @@ private fun RestBar(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onPrimaryContainer,
                 )
+                // H6-2: superset — diz para onde vai a próxima série.
+                nextUp?.takeIf { it.isNotBlank() }?.let { name ->
+                    Text(
+                        text = stringResource(R.string.workout_next_up, name),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    )
+                }
             }
             Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1097,16 +1216,27 @@ private fun RestBar(
                 ) {
                     Text(stringResource(R.string.common_skip))
                 }
-                if (!finished) {
+                // H6-2: "+15 s" permanece depois de zerado e ganha "Reiniciar".
+                OutlinedButton(
+                    onClick = {
+                        haptics.performHapticFeedback(hapticFeedbackForEvent(HapticEvent.RestAdjusted))
+                        onExtend()
+                    },
+                    modifier = Modifier.minimumInteractiveComponentSize(),
+                ) {
+                    Text(stringResource(R.string.workout_rest_extend))
+                }
+                if (finished) {
                     OutlinedButton(
                         onClick = {
                             haptics.performHapticFeedback(hapticFeedbackForEvent(HapticEvent.RestAdjusted))
-                            onExtend()
+                            onRestart()
                         },
                         modifier = Modifier.minimumInteractiveComponentSize(),
                     ) {
-                        Text(stringResource(R.string.workout_rest_extend))
+                        Text(stringResource(R.string.workout_rest_restarted))
                     }
+                } else {
                     OutlinedButton(
                         onClick = {
                             haptics.performHapticFeedback(hapticFeedbackForEvent(HapticEvent.RestAdjusted))
@@ -1126,6 +1256,8 @@ private fun RestBar(
 private fun ExerciseCard(
     exercise: SessionExerciseWithSets,
     media: ExerciseMedia?,
+    /** H6-3: templates de TalkBack resolvidos no idioma da interface. */
+    a11y: A11yTemplates = A11yTemplates.LEGACY_PT,
     onLogSet: () -> Unit,
     onRepeatLastSet: (Int?, Double?, Double?) -> Unit,
     repeatHaptic: (Int?, Double?, Double?) -> HapticEvent = { _, _, _ -> HapticEvent.RepeatLastSet },
@@ -1148,13 +1280,26 @@ private fun ExerciseCard(
     suggestion: ProgressionSuggestion? = null,
     canApplyProgression: Boolean = false,
     onApplyProgression: () -> Unit = {},
+    // H6-2: exercício corrente destacado e ação compacta de série extra.
+    isCurrent: Boolean = false,
+    onAddExtraSet: () -> Unit = {},
 ) {
     val name = exercise.exercise.exerciseName.ifBlank { exercise.exercise.exerciseId }
     // H3-27: progresso derivado das séries gravadas — editar/excluir série
     // reflete aqui sem agregado extra.
     val completed = exerciseIsCompleted(exercise)
     val haptics = LocalHapticFeedback.current
-    Card(modifier = Modifier.fillMaxWidth()) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(
+                if (isCurrent && !completed) {
+                    Modifier.border(2.dp, MaterialTheme.colorScheme.primary, MaterialTheme.shapes.medium)
+                } else {
+                    Modifier
+                },
+            ),
+    ) {
         Column(
             modifier = Modifier.padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -1202,7 +1347,7 @@ private fun ExerciseCard(
                                 text = name,
                                 style = MaterialTheme.typography.titleLarge,
                                 fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.semantics { heading(); contentDescription = exerciseContentDescription(name) },
+                                modifier = Modifier.semantics { heading(); contentDescription = exerciseContentDescription(name, a11y) },
                             )
                             // H4-6: rótulo do membro na ordem de execução (A1, A2…).
                             supersetLabel?.let { label ->
@@ -1218,6 +1363,22 @@ private fun ExerciseCard(
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
+                            // H6-2: o alvo do plano já existe no Room e na Home —
+                            // aqui ele aparece no card, sem mudar o fluxo.
+                            exercise.exercise.targetReps.takeIf { it.isNotBlank() }?.let { alvo ->
+                                Text(
+                                    text = stringResource(R.string.workout_target_reps, alvo),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                            if (isCurrent && !completed) {
+                                Text(
+                                    text = stringResource(R.string.workout_current_exercise),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
                             if (showPrSeal) {
                                 // H4-1: selo do recorde batido nesta sessão.
                                 Text(
@@ -1298,7 +1459,9 @@ private fun ExerciseCard(
                                         set.reps,
                                         set.weightKg,
                                         set.rpe,
-                                    ) + ", série concluída"
+                                        templates = a11y,
+                                        completed = true,
+                                    )
                                 }
                                 .clickable(
                                     onClickLabel = stringResource(R.string.workout_set_edit_label, set.setNumber),
@@ -1378,6 +1541,20 @@ private fun ExerciseCard(
                         stringResource(R.string.workout_log_set, exercise.sets.size + 1)
                     }
                 )
+            }
+
+            // H6-2: cumprido o planejado, a ação principal avança — e esta
+            // ação compacta permite registrar uma série extra (drop set) sem
+            // perder o lugar nem herdar o pré-preenchimento do plano.
+            if (completed) {
+                TextButton(
+                    onClick = onAddExtraSet,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .minimumInteractiveComponentSize(),
+                ) {
+                    Text(stringResource(R.string.workout_extra_set))
+                }
             }
 
             // H4-12: linha de sugestão com o botão de aplicar ao plano. O

@@ -1,5 +1,7 @@
 package com.treinos.app.ui.screens
 
+import com.treinos.app.ui.appLocale
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -9,6 +11,7 @@ import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.onNodeWithText
@@ -56,10 +59,12 @@ class WorkoutScreenTest {
         val conf = context.resources.configuration
         conf.setLocale(Locale("pt", "BR"))
         context.resources.updateConfiguration(conf, context.resources.displayMetrics)
+        appLocale = Locale("pt", "BR")
     }
 
     /** Sessão de força com um exercício e uma série 60 kg × 10 registrada. */
     private fun sessao(
+        startedAt: Long = 0L,
         comSets: Boolean = true,
         weightKg: Double = 60.0,
         setType: String = SET_TYPE_NORMAL,
@@ -89,6 +94,7 @@ class WorkoutScreenTest {
                 planName = "Plano Teste",
                 dayName = "Treino A",
                 status = "in_progress",
+                startedAt = startedAt,
             ),
             exercises = listOf(
                 SessionExerciseWithSets(
@@ -219,8 +225,9 @@ class WorkoutScreenTest {
         composeRule.onNodeWithText("Descanso concluído. Bora para a próxima série.").assertIsDisplayed()
         composeRule.onNodeWithText("Pular").assertIsDisplayed()
         // Zerado não faz sentido estender nem pausar.
-        composeRule.onNodeWithText("+15 s").assertDoesNotExist()
+        composeRule.onNodeWithText("+15 s").assertIsDisplayed()
         composeRule.onNodeWithText("Pausar").assertDoesNotExist()
+        composeRule.onNodeWithText("Reiniciar").assertIsDisplayed()
     }
 
     @Test
@@ -383,7 +390,7 @@ class WorkoutScreenTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("swap_sheet_list").performScrollToNode(hasText("Todos os treinos"))
         composeRule.onNodeWithText("Todos os treinos").performClick()
-        composeRule.onNodeWithTag("swap_sheet_list").performScrollToNode(hasText("Trocar"))
+        composeRule.waitForIdle()
         composeRule.onNodeWithText("Trocar").assertIsEnabled().performClick()
 
         assertEquals(
@@ -409,7 +416,7 @@ class WorkoutScreenTest {
         // a série é gravada do mesmo jeito.
         var gravada: Triple<Int?, Double?, Double?>? = null
         setContent(
-            session = sessao(),
+            session = sessao(startedAt = 1_000L),
             onLoggedSet = { reps, weight, rpe -> gravada = Triple(reps, weight, rpe) },
             personalRecords = recordeAtual(),
         )
@@ -457,7 +464,7 @@ class WorkoutScreenTest {
         // mais fraco (50 × 8), repetir 60 × 10 supera e mostra o selo.
         var gravada: Triple<Int?, Double?, Double?>? = null
         setContent(
-            session = sessao(),
+            session = sessao(startedAt = 1_000L),
             onLoggedSet = { reps, weight, rpe -> gravada = Triple(reps, weight, rpe) },
             personalRecords = mapOf(
                 "Barbell_Bench_Press" to PersonalRecord(
@@ -557,8 +564,8 @@ class WorkoutScreenTest {
 
         // A asserção é de existência na composição: o conteúdo da expansão
         // também fica abaixo da dobra da Column rolável do diálogo.
-        composeRule.onNodeWithText("Por lado: 20 + 20 kg").assertExists()
-        composeRule.onNodeWithText("Total: 100 kg").assertExists()
+        composeRule.onAllNodesWithText("Por lado: 20 + 20 kg").assertCountEquals(2)
+        composeRule.onAllNodesWithText("Total: 100 kg").assertCountEquals(2)
         composeRule.onNodeWithText("40%: 40 kg × 8").assertExists()
         composeRule.onNodeWithText("60%: 60 kg × 5").assertExists()
         composeRule.onNodeWithText("80%: 80 kg × 3").assertExists()

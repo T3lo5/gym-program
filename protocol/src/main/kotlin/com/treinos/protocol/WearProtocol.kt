@@ -36,6 +36,9 @@ data class WearWorkoutState(
     @SerialName("liveHeartRate") val liveHeartRate: Int? = null,
     @SerialName("intervalPhase") val intervalPhase: String? = null,
     @SerialName("intervalRemainingSeconds") val intervalRemainingSeconds: Int? = null,
+    // H6-2: campo aditivo — celular pausa o descanso e o pulo congela a
+    // contagem. Relógio antigo ignora (ignoreUnknownKeys); protocolVersion 1.
+    @SerialName("restPaused") val restPaused: Boolean = false,
 )
 
 @Serializable

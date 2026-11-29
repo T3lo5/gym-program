@@ -10,6 +10,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material3.Card
@@ -22,10 +25,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import com.treinos.app.R
 import com.treinos.app.ui.components.ScreenTopBar
 import com.treinos.app.ui.components.SectionTitle
@@ -40,119 +42,148 @@ fun GamificationScreen(
     state: UserGamificationState,
     onBack: () -> Unit,
 ) {
-    val nivelDesc = "Nível ${state.level} — ${state.xp} XP"
-    Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
-        ScreenTopBar(title = stringResource(com.treinos.app.R.string.screen_gamification_title), onBack = onBack, showBack = false)
+    // H6-8: coluna longa (cards + até 8 badges). Sem verticalScroll o gesto era
+    // consumido pela Column e a página parecia congelada. O scroll envolve todo
+    // o conteúdo; o padding fico dentro para o último badge não ser cortado.
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState()),
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            ScreenTopBar(
+                title = stringResource(R.string.screen_gamification_title),
+                onBack = onBack,
+                showBack = false,
+            )
 
-        // Nível e barra de XP.
-        Card(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 8.dp),
-        ) {
-            Row(
-                modifier = Modifier.padding(16.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
+            // Nível e barra de XP.
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 8.dp),
             ) {
-                Text(
-                    text = "Nível ${state.level}",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    color = state.level.toColor(),
-                )
-                Text(
-                    text = "${state.xp} XP",
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Row(
+                    modifier = Modifier.padding(16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "Nível ${state.level}",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = state.level.toColor(),
+                    )
+                    Text(
+                        text = "${state.xp} XP",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Row(
+                    modifier = Modifier.padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    val progress = if (state.xpToNext <= 0) {
+                        1f
+                    } else {
+                        (state.xp.toFloat() / (state.xp + state.xpToNext).coerceAtLeast(1)).coerceIn(0f, 1f)
+                    }
+                    CircularProgressIndicator(
+                        progress = progress,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(6.dp)
+                            .clip(RoundedCornerShape(3.dp)),
+                        color = MaterialTheme.colorScheme.primary,
+                        trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                    )
+                }
+                Row(modifier = Modifier.padding(16.dp)) {
+                    Text(
+                        text = "${state.xp} / ${state.xp + state.xpToNext} XP",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
+
+            SectionTitle(text = stringResource(R.string.section_badges))
+
+            // Métricas rápidas: weight(1f) mantém os três chips na mesma largura
+            // mesmo quando o número de recordes tem mais dígitos.
             Row(
-                modifier = Modifier.padding(16.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
             ) {
-                val progress = if (state.xpToNext <= 0) 1f else (state.xp.toFloat() / (state.xp + state.xpToNext).coerceAtLeast(1)).coerceIn(0f, 1f)
-                CircularProgressIndicator(
-                    progress = progress,
-                    modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)),
+                MetricChip(
+                    modifier = Modifier.weight(1f),
+                    label = stringResource(R.string.metric_sessoes),
+                    value = state.totalSessions.toString(),
                     color = MaterialTheme.colorScheme.primary,
-                    trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                )
+                MetricChip(
+                    modifier = Modifier.weight(1f),
+                    label = stringResource(R.string.metric_streak),
+                    value = state.currentStreak.toString(),
+                    color = MaterialTheme.colorScheme.secondary,
+                )
+                MetricChip(
+                    modifier = Modifier.weight(1f),
+                    label = stringResource(R.string.metric_recordes),
+                    value = state.totalPrs.toString(),
+                    color = MaterialTheme.colorScheme.tertiary,
                 )
             }
-            Row(
-                modifier = Modifier.padding(16.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = "${state.xp} / ${state.xp + state.xpToNext} XP",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+
+            // Lista de badges: conquistados primeiro, depois bloqueados.
+            Column(modifier = Modifier.fillMaxWidth()) {
+                for (badge in state.badges) {
+                    BadgeRow(badge = badge)
+                }
             }
-        }
 
-        SectionTitle(text = stringResource(com.treinos.app.R.string.section_badges))
-
-        // Métricas rápidas.
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            MetricChip(
-                label = stringResource(com.treinos.app.R.string.metric_sessoes),
-                value = state.totalSessions.toString(),
-                color = MaterialTheme.colorScheme.primary,
-            )
-            MetricChip(
-                label = stringResource(com.treinos.app.R.string.metric_streak),
-                value = state.currentStreak.toString(),
-                color = MaterialTheme.colorScheme.secondary,
-            )
-            MetricChip(
-                label = stringResource(com.treinos.app.R.string.metric_recordes),
-                value = state.totalPrs.toString(),
-                color = MaterialTheme.colorScheme.tertiary,
-            )
-        }
-
-        // Lista de badges: conquistados primeiro, depois bloqueados.
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            for (badge in state.badges) {
-                BadgeRow(badge = badge)
-            }
-        }
-
-        if (state.badges.isEmpty()) {
-            Box(
-                modifier = Modifier.fillMaxWidth().padding(top = 24.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = stringResource(com.treinos.app.R.string.msg_no_badges_yet),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+            if (state.badges.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 24.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = stringResource(R.string.msg_no_badges_yet),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         }
     }
 }
 
 @Composable
-private fun MetricChip(label: String, value: String, color: Color) {
-    Card(
-        modifier = Modifier.padding(vertical = 4.dp),
-    ) {
+private fun MetricChip(modifier: Modifier = Modifier, label: String, value: String, color: Color) {
+    Card(modifier = modifier.padding(vertical = 4.dp)) {
         Column(
-            modifier = Modifier.padding(12.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Text(text = label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             Spacer(modifier = Modifier.size(4.dp))
-            Text(text = value, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = color)
+            Text(
+                text = value,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = color,
+            )
         }
     }
 }
@@ -165,7 +196,9 @@ private fun BadgeRow(badge: Badge) {
             .padding(vertical = 4.dp),
     ) {
         Row(
-            modifier = Modifier.padding(12.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -175,8 +208,10 @@ private fun BadgeRow(badge: Badge) {
                 tint = Color(badge.color),
                 modifier = Modifier.size(32.dp),
             )
+            // weight(1f) aqui: o fillMaxWidth antigo empurrava o "+XP" para
+            // fora do card e fazia a última linha parecer truncada/congelada.
             Column(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 Text(

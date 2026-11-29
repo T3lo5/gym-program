@@ -716,6 +716,7 @@
     <string name="msg_save_activity_error">Could not save the activity.</string>
     <string name="msg_delete_activity_error">Could not delete the entry.</string>
     <string name="msg_review_error">Could not review the plan.</string>
+    <string name="msg_review_busy">Finish the ongoing generation before reviewing the plan.</string>
     <string name="msg_review_apply_error">Could not apply the review.</string>
     <string name="msg_review_postpone_error">Could not postpone the review.</string>
     <string name="msg_review_applied">Plan updated with the review.</string>
@@ -796,6 +797,7 @@
     <string name="settings_measurements_desc">Log weight, body fat and circumferences with progress photos. Everything stays on this device.</string>
     <string name="settings_measurements_open">Open</string>
     <string name="measurements_form_title">New measurement</string>
+    <string name="measurements_form_title_edit">Edit measurement</string>
     <string name="measurements_field_date">Date</string>
     <string name="measurements_field_weight">Weight (kg)</string>
     <string name="measurements_field_body_fat">Body fat (%)</string>
@@ -835,6 +837,8 @@
     <string name="msg_measurement_saved">Measurement saved.</string>
     <string name="msg_measurement_deleted">Measurement deleted.</string>
     <string name="msg_measurement_save_error">Could not save the measurement.</string>
+    <string name="msg_measurement_updated">Measurement updated.</string>
+    <string name="msg_measurement_update_error">Could not update the measurement.</string>
     <string name="msg_measurement_delete_error">Could not delete the measurement.</string>
     <string name="msg_measurement_photo_error">Could not save the photo.</string>
     <string name="msg_measurement_copy_done">Profile updated with the latest weight (%1$s).</string>
@@ -928,4 +932,43 @@
     <string name="badge_colecionador_de_recordes_desc">Beat 5 personal records.</string>
     <string name="badge_maratonista_modalidade_title">Multi-modality athlete</string>
     <string name="badge_maratonista_modalidade_desc">Train in all three modalities (strength, running, mobility).</string>
+
+    <!-- H6-2: execution loop — target, finished rest, superset and extra set -->
+    <string name="workout_target_reps">Target: %1$s</string>
+    <string name="workout_current_exercise">Current exercise</string>
+    <string name="workout_extra_set">+ set</string>
+    <string name="workout_rest_restarted">Restart</string>
+    <string name="workout_next_up">Next: %1$s</string>
+    <string name="workout_pr_banner">New record: %1$s</string>
+    <string name="workout_set_dialog_helper_target">Planned: %1$d sets. Target: %2$s. Fill in what you actually did.</string>
+    <string name="wear_rest_finished_announcement">Rest finished</string>
+
+    <!-- H6-3: TalkBack templates -->
+    <string name="a11y_exercise_format">Exercise %1$s</string>
+    <string name="a11y_unnamed">unnamed</string>
+    <string name="a11y_set_format">Set %1$d%2$s</string>
+    <string name="a11y_reps_format">%1$d repetitions</string>
+    <string name="a11y_kg_format">%1$s kilograms</string>
+    <string name="a11y_rpe_format">RPE %1$s</string>
+    <string name="a11y_progress_format">%1$d of %2$d sets completed</string>
+    <string name="a11y_rest_state_format">Rest: %1$d seconds remaining of %2$d</string>
+    <string name="a11y_review_due_format">Review overdue since %1$s</string>
+    <string name="a11y_review_next_format">Next review on %1$s</string>
+    <string name="a11y_set_completed_suffix">completed</string>
+    <string name="home_sessions_per_week_format">%1$d workouts per week</string>
+    <string name="history_day_a11y_format">%1$s, %2$d workouts</string>
+    <string name="history_day_a11y_format_one">%1$s, %2$d workout</string>
+    <string name="history_day_a11y_none_format">%1$s, no workout</string>
+    <string name="chart_truncated_format">Showing the last %1$d</string>
+    <string name="measurement_edit">Edit</string>
+    <string name="measurement_compare_photos">Compare photos</string>
+    <string name="streak_open_history">Open history</string>
+    <string name="review_early_title">Early review</string>
+    <string name="review_early_desc">Your plan ends in %1$s. Review it now based on what you have done?</string>
+    <string name="review_menu_now">Review now</string>
+    <string name="review_reviewing">Reviewing…</string>
+    <string name="review_early_desc_soon">Review it now based on what you have done?</string>
+    <string name="review_dialog_title">Plan review</string>
+    <string name="review_apply">Apply review</string>
+    <string name="review_discard">Discard review</string>
 </resources>

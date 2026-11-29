@@ -73,6 +73,7 @@ fun TreinosApp(viewModel: AppViewModel) {
     val plansState by viewModel.plansState.collectAsStateWithLifecycle()
     val sessions by viewModel.sessions.collectAsStateWithLifecycle()
     val sessionsState by viewModel.sessionsState.collectAsStateWithLifecycle()
+    val historyMonthRequest by viewModel.historyMonthRequest.collectAsStateWithLifecycle()
     val inProgressSession by viewModel.inProgressSession.collectAsStateWithLifecycle()
     val activeSession by viewModel.activeSession.collectAsStateWithLifecycle()
     val activeSessionState by viewModel.activeSessionState.collectAsStateWithLifecycle()
@@ -80,8 +81,13 @@ fun TreinosApp(viewModel: AppViewModel) {
     val restTotal by viewModel.restTotal.collectAsStateWithLifecycle()
     val restPaused by viewModel.restPaused.collectAsStateWithLifecycle()
     val isGenerating by viewModel.isGenerating.collectAsStateWithLifecycle()
+    // H6-6: estado da revisão de plano exibido na Home.
+    val isReviewing by viewModel.isReviewing.collectAsStateWithLifecycle()
+    val reviewChanges by viewModel.reviewChanges.collectAsStateWithLifecycle()
+    val reviewMessage by viewModel.reviewMessage.collectAsStateWithLifecycle()
     // H3-30: config restaurada na tela de gerar e motivo do fallback no selo.
     val generateConfig by viewModel.generateConfig.collectAsStateWithLifecycle()
+    val generateDraft by viewModel.generateDraft.collectAsStateWithLifecycle()
     // Troca de exercício: equipamento do treino em andamento (união plano +
     // última geração), não o da última geração sozinho.
     val swapAvailableEquipment by viewModel.swapAvailableEquipment.collectAsStateWithLifecycle()
@@ -444,6 +450,7 @@ fun TreinosApp(viewModel: AppViewModel) {
                     onDismissDeloadNotice = { isDeloadNoticeDismissed = true },
                     onGenerate = viewModel::openGenerate,
                     onHistory = viewModel::openHistory,
+                    onOpenStreak = viewModel::openCurrentHistory,
                     onSettings = viewModel::openSettings,
                     onStartDay = viewModel::startWorkout,
                     onResume = viewModel::resumeWorkout,
@@ -451,6 +458,14 @@ fun TreinosApp(viewModel: AppViewModel) {
                     onLogActivity = viewModel::openLogActivity,
                     onOpenMobility = viewModel::openMobility,
                     onPostponeReview = { planId -> viewModel.postponeReview(planId) },
+                    // H6-6: revisão antecipada/sob demanda.
+                    onReviewNow = viewModel::reviewPlan,
+                    onAcceptReview = viewModel::acceptReview,
+                    onDiscardReview = viewModel::discardReview,
+                    onClearReviewMessage = viewModel::clearReviewMessage,
+                    isReviewing = isReviewing,
+                    reviewChanges = reviewChanges,
+                    reviewMessage = reviewMessage,
                     plans = plans,
                     plansState = plansState,
                     onSelectPlan = viewModel::selectPlan,
@@ -488,6 +503,9 @@ fun TreinosApp(viewModel: AppViewModel) {
                     savedHeightCm = heightCm,
                     savedSex = sex,
                     savedConfig = generateConfig,
+                    // H6-5: rascunho em andamento vence a última config salva.
+                    draftConfig = generateDraft,
+                    onDraftChange = viewModel::saveGenerateDraft,
                     error = generateError,
                     onRetry = viewModel::retryGenerate,
                     // H4-10: programas prontos — com main ativo, aplicar pede
@@ -530,6 +548,8 @@ fun TreinosApp(viewModel: AppViewModel) {
                     onPauseRest = viewModel::pauseRest,
                     onResumeRest = viewModel::resumeRest,
                     onExtendRest = { viewModel.extendRest() },
+                    // H6-2: descanso zerado volta ao total original.
+                    onRestartRest = viewModel::restartRest,
                     exerciseMedia = exerciseMedia,
                     progressionSuggestions = progressionSuggestions,
                     // H4-12: aplicar a sugestão ao plano com um toque.
@@ -598,6 +618,7 @@ fun TreinosApp(viewModel: AppViewModel) {
                     // H3-54: corrigir séries de sessão concluída direto do Histórico.
                     onUpdateSet = { set, input -> viewModel.updateHistorySet(set, input) },
                     onDeleteSet = viewModel::deleteHistorySet,
+                    requestedMonth = historyMonthRequest,
                 )
 
                 Screen.LogActivity -> LogActivityScreen(
@@ -768,6 +789,7 @@ fun TreinosApp(viewModel: AppViewModel) {
                     pendingPhotoPath = pendingMeasurementPhoto,
                     onBack = viewModel::voltar,
                     onSave = viewModel::saveMeasurement,
+                    onUpdate = viewModel::updateMeasurement,
                     onDelete = viewModel::deleteMeasurement,
                     onRemovePhoto = viewModel::removePendingMeasurementPhoto,
                     onCopyLatestToProfile = viewModel::copyLatestWeightToProfile,

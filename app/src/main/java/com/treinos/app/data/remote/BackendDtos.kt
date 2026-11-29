@@ -26,6 +26,9 @@ data class GeneratePlanRequest(
     // H3-36: idioma do conteúdo do plano (nomes/instruções). Null ⇒ o campo
     // nem viaja e o backend usa "en" (retrocompatível com backend antigo).
     val language: String? = null,
+    // H6-6: peso de uso dos exercícios (últimos 90 dias) para o prompt.
+    // Aditivo com default vazio: backend antigo ignora o campo.
+    val exerciseWeights: Map<String, Int> = emptyMap(),
 )
 
 @Serializable
@@ -479,6 +482,9 @@ data class ReviewPlanRequest(
     val deviceId: String,
     val plan: WorkoutPlanDto,
     val history: ReviewPlanHistory = ReviewPlanHistory(),
+    // H6-6: mesmo sinal da geração, agora também na revisão — o prompt
+    // reequilibra exercícios com base no que o usuário realmente treinou.
+    val exerciseWeights: Map<String, Int> = emptyMap(),
 )
 
 @Serializable

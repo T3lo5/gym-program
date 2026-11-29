@@ -1986,8 +1986,36 @@ def _session_stats(sessions: List[Dict[str, Any]]) -> Dict[str, Any]:
     return {"avgRpe": avg_rpe, "pain": pain, "swim": swim}
 
 
+def _order_exercises_by_usage(
+    plan: Dict[str, Any], weights: Optional[Dict[str, int]]
+) -> bool:
+    """H6-6: reordena os exercícios de cada dia pelos pesos de uso (H3-42).
+
+    Só reordena — nunca remove nada. Retorna True quando alguma ordem mudou.
+    """
+    if not weights:
+        return False
+    changed = False
+    for day in plan.get("days") or []:
+        exercises = day.get("exercises") or []
+        if len(exercises) < 2:
+            continue
+        ordered = sorted(
+            exercises,
+            key=lambda ex: -int(
+                weights.get(str(ex.get("exerciseId") or ex.get("id") or ""), 0)
+            ),
+        )
+        if ordered != exercises:
+            day["exercises"] = ordered
+            changed = True
+    return changed
+
+
 def review_plan(
-    plan: Dict[str, Any], history: Optional[Dict[str, Any]] = None
+    plan: Dict[str, Any],
+    history: Optional[Dict[str, Any]] = None,
+    exercise_weights: Optional[Dict[str, int]] = None,
 ) -> Dict[str, Any]:
     """Revisa um plano com base no histórico real.
 
@@ -2010,6 +2038,13 @@ def review_plan(
             "changes": [],
             "source": "local",
         }
+
+    # H6-6 regra 4: pesos de uso reordenam os exercícios do dia (mais usado
+    # primeiro). Sem pesos, o plano sai exatamente como entrou.
+    if _order_exercises_by_usage(plan, exercise_weights):
+        changes.append(
+            "Ordem dos exercícios ajustada pelo uso recente (mais treinados primeiro)."
+        )
 
     stats = _session_stats(sessions)
 

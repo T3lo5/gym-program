@@ -676,12 +676,12 @@ implementação sem aprovação.
 
 | ID | Item | MoSCoW | Escopo | Spec |
 |----|------|--------|--------|------|
-| H6-1 | Correções de função morta na UI (P0: seletor de idioma, toggle de segurança, permissões, herói vazio, back do registro, restauração standalone, intervalos no pulso, warmup) | **M** | 8 correções com testes | [H6-1](docs/specs/H6-1-correcoes-funcao-morta-ui.md) |
-| H6-2 | Loop de execução: alvo, aquecimento e descanso de ponta a ponta | **M** | P1.1–1.12 | [H6-2](docs/specs/H6-2-loop-execucao-polimento.md) |
-| H6-3 | i18n e TalkBack completos | **S** | P3.1–3.5, 3.7, 3.8 | [H6-3](docs/specs/H6-3-i18n-talkback-completos.md) |
-| H6-4 | Consistência visual e componentes | **S** | P4.1–4.8 | [H6-4](docs/specs/H6-4-consistencia-visual-componentes.md) |
-| H6-5 | Telas de informação: medidas, gráficos, rascunhos e pulso | **S** | P2.1–2.8 + P3.6 | [H6-5](docs/specs/H6-5-telas-informacao-polimento.md) |
-| H6-6 | Revisão antecipada do plano com base na evolução | **M** | pedido do dono; corrige `nextReviewAt` do aceite | [H6-6](docs/specs/H6-6-revisao-antecipada-plano.md) |
+| H6-1 | Correções de função morta na UI (P0: seletor de idioma, toggle de segurança, permissões, herói vazio, back do registro, restauração standalone, intervalos no pulso, warmup) | **M** | 8 correções com testes | [H6-1](docs/specs/H6-1-correcoes-funcao-morta-ui.md) (concluída em 2026-11-29) |
+| H6-2 | Loop de execução: alvo, aquecimento e descanso de ponta a ponta | **M** | P1.1–1.12 | [H6-2](docs/specs/H6-2-loop-execucao-polimento.md) (concluída em 2026-11-29) |
+| H6-3 | i18n e TalkBack completos | **S** | P3.1–3.5, 3.7, 3.8 | [H6-3](docs/specs/H6-3-i18n-talkback-completos.md) (concluída em 2026-11-29) |
+| H6-4 | Consistência visual e componentes | **S** | P4.1–4.8 | [H6-4](docs/specs/H6-4-consistencia-visual-componentes.md) (concluída em 2026-11-29) |
+| H6-5 | Telas de informação: medidas, gráficos, rascunhos e pulso | **S** | P2.1–2.8 + P3.6 | [H6-5](docs/specs/H6-5-telas-informacao-polimento.md) (concluída em 2026-11-29) |
+| H6-6 | Revisão antecipada do plano com base na evolução | **M** | pedido do dono; corrige `nextReviewAt` do aceite | [H6-6](docs/specs/H6-6-revisao-antecipada-plano.md) (concluída em 2026-11-29) |
 | H6-7 | Modernização visual: escuro + energético, redesenho completo | **S** | decisão do dono; 5 fases com gate | [H6-7](docs/specs/H6-7-modernizacao-visual.md) (concluída) |
 | H6-8 | Gamificação: badges, XP e níveis | **S** | Tela própria de progresso com nível, barra de XP e catálogo de badges (primeiro treino, streak, recordes, modalidades) | [H6-8](docs/specs/H6-8-gamificacao-badges-xp-niveis.md) — concluída em 2026-11-21 |
 

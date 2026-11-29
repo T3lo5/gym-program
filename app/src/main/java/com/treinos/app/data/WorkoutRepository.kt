@@ -166,6 +166,36 @@ open class WorkoutRepository(
     suspend fun addMeasurement(measurement: BodyMeasurementEntity): Long =
         withContext(Dispatchers.IO) { dao.insertMeasurement(measurement) }
 
+    /**
+     * H6-5: edita os campos de uma medida existente. `measuredAt` e `source`
+     * permanecem intactos (UPDATE por id, sem duplicar e sem reordenar a série).
+     */
+    suspend fun updateMeasurement(
+        id: Long,
+        weightKg: Double?,
+        bodyFatPercent: Double?,
+        waistCm: Double?,
+        chestCm: Double?,
+        armCm: Double?,
+        thighCm: Double?,
+        hipCm: Double?,
+        photoPath: String?,
+        notes: String,
+    ): Unit = withContext(Dispatchers.IO) {
+        dao.updateMeasurementFields(
+            id = id,
+            weightKg = weightKg,
+            bodyFatPercent = bodyFatPercent,
+            waistCm = waistCm,
+            chestCm = chestCm,
+            armCm = armCm,
+            thighCm = thighCm,
+            hipCm = hipCm,
+            photoPath = photoPath,
+            notes = notes,
+        )
+    }
+
     /** Exclui a medida pelo id; o arquivo da foto é apagado por quem chama. */
     suspend fun deleteMeasurement(id: Long): Unit = withContext(Dispatchers.IO) {
         dao.deleteMeasurement(id)

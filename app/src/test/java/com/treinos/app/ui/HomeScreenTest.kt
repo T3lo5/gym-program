@@ -1,6 +1,8 @@
 package com.treinos.app.ui.screens
 
+import com.treinos.app.ui.appLocale
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.filter
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
@@ -12,6 +14,7 @@ import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import com.treinos.app.data.local.SessionExerciseEntity
 import com.treinos.app.data.local.SessionWithExercises
@@ -91,6 +94,7 @@ class HomeScreenTest {
         val conf = context.resources.configuration
         conf.setLocale(Locale("pt", "BR"))
         context.resources.updateConfiguration(conf, context.resources.displayMetrics)
+        appLocale = Locale("pt", "BR")
     }
 
     @Test
@@ -551,6 +555,57 @@ class HomeScreenTest {
                 ),
             ),
         )
+    }
+
+    @Test
+    fun card_revisao_antecipada_visivel_antes_do_prazo() {
+        var reviewed = false
+        val future = java.time.Instant.now().plus(14, java.time.temporal.ChronoUnit.DAYS).toString()
+        composeRule.setContent {
+            HomeScreen(
+                plan = plan.copy(plan = plan.plan.copy(nextReviewAt = future)),
+                inProgressSession = null,
+                onGenerate = {},
+                onHistory = {},
+                onSettings = {},
+                onStartDay = {},
+                onResume = {},
+                onLogActivity = {},
+                onOpenMobility = {},
+                onReviewNow = { reviewed = true },
+            )
+        }
+        composeRule.onNode(hasScrollAction())
+            .performScrollToNode(hasText("Revisão antecipada"))
+        composeRule.onNodeWithText("Revisar agora").assertIsDisplayed()
+        composeRule.onNodeWithText("Revisar agora").performClick()
+        assertTrue(reviewed)
+    }
+
+    @Test
+    fun menu_revisar_agora_dispara_revisao() {
+        var reviewed = false
+        val future = java.time.Instant.now().plus(14, java.time.temporal.ChronoUnit.DAYS).toString()
+        composeRule.setContent {
+            HomeScreen(
+                plan = plan.copy(plan = plan.plan.copy(nextReviewAt = future)),
+                inProgressSession = null,
+                onGenerate = {},
+                onHistory = {},
+                onSettings = {},
+                onStartDay = {},
+                onResume = {},
+                onLogActivity = {},
+                onOpenMobility = {},
+                onReviewNow = { reviewed = true },
+            )
+        }
+        composeRule.onNodeWithContentDescription("Gerenciar plano").performScrollTo().performClick()
+        composeRule.onAllNodesWithText("Revisar agora")
+            .filter(hasClickAction())
+            .onLast()
+            .performClick()
+        assertTrue(reviewed)
     }
 
     private fun exercise(id: String, name: String, order: Int): WorkoutPlanExerciseEntity =

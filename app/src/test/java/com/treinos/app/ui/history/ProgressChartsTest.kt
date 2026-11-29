@@ -1,5 +1,8 @@
 package com.treinos.app.ui.history
 
+import org.junit.Before
+import java.util.Locale
+import com.treinos.app.ui.appLocale
 import com.treinos.app.data.local.SessionExerciseEntity
 import com.treinos.app.data.local.SessionExerciseWithSets
 import com.treinos.app.data.local.SessionWithExercises
@@ -20,6 +23,11 @@ class ProgressChartsTest {
 
     private val day = LocalDate.of(2026, 11, 10)
     private val chestOnly = mapOf("ex1" to "chest")
+
+    @Before
+    fun setPtLocale() {
+        appLocale = Locale("pt", "BR")
+    }
 
     @Test
     fun serie_por_exercicio_ordena_cronologico() {

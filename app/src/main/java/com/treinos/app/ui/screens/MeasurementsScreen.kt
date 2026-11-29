@@ -6,9 +6,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -16,24 +16,26 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
-import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -48,6 +50,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
 import com.treinos.app.R
 import com.treinos.app.data.MeasurementPhotoStore
@@ -75,9 +79,15 @@ import java.time.ZoneOffset
 import kotlinx.coroutines.launch
 
 /**
- * H4-8: "Peso e medidas" — tendência do peso no gráfico da H4-2
+ * H4-8 + H6-5: "Peso e medidas" — tendência do peso no gráfico da H4-2
  * ([ProgressLineChart], nenhum gráfico novo), lista por `measuredAt` desc,
  * formulário validado com foto de progresso e exclusão que apaga o arquivo.
+ *
+ * H6-5 (regra 1): tendência + delta + último peso vêm **antes** do formulário;
+ * sem dados, o empty state com CTA ocupa a primeira dobra. O formulário continua
+ * sempre acessível logo abaixo. Editar reabre o formulário com prefill e grava
+ * UPDATE por id, preservando `measuredAt` e `source` (regra 2). Fotos abrem em
+ * tela cheia e "Comparar" mostra as duas mais recentes lado a lado (regra 3).
  *
  * Tudo é offline: as fotos ficam em `filesDir/progress-photos/` e nunca saem do
  * aparelho (o aviso de privacidade aparece no formulário).
@@ -98,6 +108,7 @@ fun MeasurementsScreen(
     pendingPhotoPath: String?,
     onBack: () -> Unit,
     onSave: suspend (MeasurementDraft) -> Boolean,
+    onUpdate: suspend (Long, MeasurementDraft, String?) -> Boolean,
     onDelete: (Long) -> Unit,
     onRemovePhoto: () -> Unit,
     onCopyLatestToProfile: () -> Unit,
@@ -108,6 +119,21 @@ fun MeasurementsScreen(
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     var pendingDeleteId by remember { mutableStateOf<Long?>(null) }
+    var editingId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var formEpoch by rememberSaveable { mutableIntStateOf(0) }
+    var viewerPhotoPath by remember { mutableStateOf<String?>(null) }
+    var compareOpen by remember { mutableStateOf(false) }
+
+    val editing = measurements.firstOrNull { it.id == editingId }
+    val photosForCompare = remember(measurements) {
+        measurements
+            .mapNotNull { measurement ->
+                measurement.photoPath?.takeIf { path -> MeasurementPhotoStore.exists(path) }
+                    ?.let { path -> path to measurement.measuredAt }
+            }
+            .sortedBy { it.second }
+            .takeLast(2)
+    }
 
     Scaffold(
         topBar = { ScreenTopBar(title = stringResource(R.string.screen_measurements), onBack = onBack) },
@@ -121,22 +147,16 @@ fun MeasurementsScreen(
             contentPadding = PaddingValues(TreinosSpacing.spaceM),
             verticalArrangement = Arrangement.spacedBy(TreinosSpacing.spaceM),
         ) {
+            // H6-5 regra 1: tendência (ou empty state) na primeira dobra.
             item {
-                MeasurementFormCard(
-                    pendingPhotoPath = pendingPhotoPath,
-                    message = message,
-                    onSave = onSave,
-                    onRemovePhoto = onRemovePhoto,
-                    onOpenCamera = onOpenCamera,
-                    onOpenGallery = onOpenGallery,
-                    onClearMessage = onClearMessage,
-                )
-            }
-
-            if (measurements.isNotEmpty()) {
-                item { MeasurementTrendCard(measurements, onCopyLatestToProfile) }
-            } else {
-                item {
+                if (measurements.isNotEmpty()) {
+                    MeasurementTrendCard(
+                        measurements = measurements,
+                        onCopyLatestToProfile = onCopyLatestToProfile,
+                        onCompare = { compareOpen = true },
+                        canCompare = photosForCompare.size >= 2,
+                    )
+                } else {
                     Card(modifier = Modifier.fillMaxWidth()) {
                         Column(
                             modifier = Modifier.padding(TreinosSpacing.spaceXL),
@@ -153,7 +173,7 @@ fun MeasurementsScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                             Button(
-                                onClick = { scope.launch { listState.animateScrollToItem(0) } },
+                                onClick = { scope.launch { listState.animateScrollToItem(1) } },
                                 modifier = Modifier.minimumInteractiveComponentSize(),
                             ) {
                                 Text(stringResource(R.string.measurements_empty_cta))
@@ -163,11 +183,39 @@ fun MeasurementsScreen(
                 }
             }
 
+            // Formulário sempre acessível; `key` reinicia os campos ao trocar
+            // entre criação e edição (e ao salvar com sucesso).
+            item {
+                key(editing?.id, formEpoch) {
+                    MeasurementFormCard(
+                        initial = editing,
+                        pendingPhotoPath = pendingPhotoPath,
+                        message = message,
+                        onSave = onSave,
+                        onUpdate = onUpdate,
+                        onRemovePhoto = onRemovePhoto,
+                        onOpenCamera = onOpenCamera,
+                        onOpenGallery = onOpenGallery,
+                        onClearMessage = onClearMessage,
+                        onDone = {
+                            editingId = null
+                            formEpoch++
+                        },
+                    )
+                }
+            }
+
             items(measurements.size) { index ->
                 val measurement = measurements[index]
                 MeasurementRow(
                     measurement = measurement,
+                    isEditing = editingId == measurement.id,
+                    onEdit = {
+                        editingId = measurement.id
+                        scope.launch { listState.animateScrollToItem(1) }
+                    },
                     onDelete = { pendingDeleteId = measurement.id },
+                    onOpenPhoto = { viewerPhotoPath = it },
                 )
             }
         }
@@ -185,36 +233,62 @@ fun MeasurementsScreen(
         confirmLabel = stringResource(R.string.common_delete),
         isDestructive = true,
     )
+
+    viewerPhotoPath?.let { path ->
+        PhotoViewerDialog(
+            photoPath = path,
+            caption = measurements.firstOrNull { it.photoPath == path }?.let { formatDateTime(it.measuredAt) }.orEmpty(),
+            onDismiss = { viewerPhotoPath = null },
+        )
+    }
+
+    if (compareOpen && photosForCompare.size >= 2) {
+        ComparePhotosDialog(
+            photos = photosForCompare,
+            onDismiss = { compareOpen = false },
+        )
+    }
 }
 
 /**
  * Formulário de entrada (regras 1–3 e 8): validação inline por campo com os
  * helpers puros de [MeasurementValidator], botão de salvar desabilitado quando
  * algo está fora da faixa e foto anexada antes de gravar.
+ *
+ * H6-5 regra 3: todos os campos usam `rememberSaveable` — girar o aparelho não
+ * perde o que foi digitado (o `key` do chamador só muda em criação/edição/save).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun MeasurementFormCard(
+    initial: BodyMeasurementEntity?,
     pendingPhotoPath: String?,
     message: String?,
     onSave: suspend (MeasurementDraft) -> Boolean,
+    onUpdate: suspend (Long, MeasurementDraft, String?) -> Boolean,
     onRemovePhoto: () -> Unit,
     onOpenCamera: () -> Unit,
     onOpenGallery: () -> Unit,
     onClearMessage: () -> Unit,
+    onDone: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     var measuredDate by rememberSaveable(stateSaver = measuredDateSaver) {
-        mutableStateOf(LocalDate.now())
+        mutableStateOf(
+            initial?.measuredAt
+                ?.let { Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).toLocalDate() }
+                ?: LocalDate.now(),
+        )
     }
-    var weightText by remember { mutableStateOf("") }
-    var bodyFatText by remember { mutableStateOf("") }
-    var waistText by remember { mutableStateOf("") }
-    var chestText by remember { mutableStateOf("") }
-    var armText by remember { mutableStateOf("") }
-    var thighText by remember { mutableStateOf("") }
-    var hipText by remember { mutableStateOf("") }
-    var notesText by remember { mutableStateOf("") }
+    var weightText by rememberSaveable { mutableStateOf(initial?.weightKg?.let { formatDecimal(it, 1) } ?: "") }
+    var bodyFatText by rememberSaveable { mutableStateOf(initial?.bodyFatPercent?.let { formatDecimal(it, 1) } ?: "") }
+    var waistText by rememberSaveable { mutableStateOf(initial?.waistCm?.let { formatDecimal(it, 1) } ?: "") }
+    var chestText by rememberSaveable { mutableStateOf(initial?.chestCm?.let { formatDecimal(it, 1) } ?: "") }
+    var armText by rememberSaveable { mutableStateOf(initial?.armCm?.let { formatDecimal(it, 1) } ?: "") }
+    var thighText by rememberSaveable { mutableStateOf(initial?.thighCm?.let { formatDecimal(it, 1) } ?: "") }
+    var hipText by rememberSaveable { mutableStateOf(initial?.hipCm?.let { formatDecimal(it, 1) } ?: "") }
+    var notesText by rememberSaveable { mutableStateOf(initial?.notes ?: "") }
+    var photoCleared by rememberSaveable { mutableStateOf(false) }
     var showDatePicker by remember { mutableStateOf(false) }
 
     val parsedWeight = MeasurementValidator.parse(weightText)
@@ -226,13 +300,16 @@ private fun MeasurementFormCard(
     val parsedHip = MeasurementValidator.parse(hipText)
 
     // `measuredAt` = dia escolhido + hora atual: hoje é ~agora, ontem é passado
-    // e um dia futuro cai na regra 3 ("Data no futuro").
+    // e um dia futuro cai na regra 3 ("Data no futuro"). Na edição, a data
+    // original é preservada — editar não reordena a série temporal.
     val zone = ZoneId.systemDefault()
-    val draftMillis = measuredDate
-        .atTime(LocalTime.now())
-        .atZone(zone)
-        .toInstant()
-        .toEpochMilli()
+    val draftMillis = if (initial != null && measuredDate.toEpochDay() ==
+        Instant.ofEpochMilli(initial.measuredAt).atZone(zone).toLocalDate().toEpochDay()
+    ) {
+        initial.measuredAt
+    } else {
+        measuredDate.atTime(LocalTime.now()).atZone(zone).toInstant().toEpochMilli()
+    }
     val dateValid = MeasurementValidator.isDateValid(draftMillis, System.currentTimeMillis())
     val hasValue = listOf(parsedWeight, parsedBodyFat, parsedWaist, parsedChest, parsedArm, parsedThigh, parsedHip)
         .any { it != null }
@@ -245,13 +322,22 @@ private fun MeasurementFormCard(
         circumferenceErrorRes(thighText, parsedThigh) == null &&
         circumferenceErrorRes(hipText, parsedHip) == null
 
+    val shownPhotoPath = when {
+        photoCleared -> null
+        pendingPhotoPath != null -> pendingPhotoPath
+        else -> initial?.photoPath
+    }
+
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier.padding(TreinosSpacing.spaceM),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Text(
-                text = stringResource(R.string.measurements_form_title),
+                text = stringResource(
+                    if (initial != null) R.string.measurements_form_title_edit
+                    else R.string.measurements_form_title,
+                ),
                 style = MaterialTheme.typography.titleMedium,
                 modifier = Modifier.semantics { heading() },
             )
@@ -335,10 +421,19 @@ private fun MeasurementFormCard(
             }
 
             MeasurementPhotoSection(
-                pendingPhotoPath = pendingPhotoPath,
-                onRemovePhoto = onRemovePhoto,
-                onOpenCamera = onOpenCamera,
-                onOpenGallery = onOpenGallery,
+                photoPath = shownPhotoPath,
+                onRemovePhoto = {
+                    photoCleared = true
+                    onRemovePhoto()
+                },
+                onOpenCamera = {
+                    photoCleared = false
+                    onOpenCamera()
+                },
+                onOpenGallery = {
+                    photoCleared = false
+                    onOpenGallery()
+                },
             )
 
             message?.let {
@@ -351,37 +446,38 @@ private fun MeasurementFormCard(
             Button(
                 onClick = {
                     scope.launch {
-                        val saved = onSave(
-                            MeasurementDraft(
-                                measuredAtMillis = draftMillis,
-                                weightKg = weightText,
-                                bodyFatPercent = bodyFatText,
-                                waistCm = waistText,
-                                chestCm = chestText,
-                                armCm = armText,
-                                thighCm = thighText,
-                                hipCm = hipText,
-                                notes = notesText,
-                            ),
+                        val draft = MeasurementDraft(
+                            measuredAtMillis = draftMillis,
+                            weightKg = weightText,
+                            bodyFatPercent = bodyFatText,
+                            waistCm = waistText,
+                            chestCm = chestText,
+                            armCm = armText,
+                            thighCm = thighText,
+                            hipCm = hipText,
+                            notes = notesText,
                         )
-                        // O dia escolhido fica (facilita registrar medidas
-                        // antigas em sequência); os valores limpam.
-                        if (saved) {
-                            weightText = ""
-                            bodyFatText = ""
-                            waistText = ""
-                            chestText = ""
-                            armText = ""
-                            thighText = ""
-                            hipText = ""
-                            notesText = ""
+                        val saved = if (initial != null) {
+                            onUpdate(initial.id, draft, shownPhotoPath)
+                        } else {
+                            onSave(draft)
                         }
+                        // O dia escolhido fica (facilita registrar medidas
+                        // antigas em sequência); o `key` do chamador limpa os
+                        // valores depois de salvar/ editar com sucesso.
+                        if (saved) onDone()
                     }
                 },
                 enabled = formValid,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(stringResource(R.string.common_save))
+            }
+
+            if (initial != null) {
+                TextButton(onClick = onDone, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.common_cancel))
+                }
             }
         }
     }
@@ -439,7 +535,7 @@ private fun MeasurementNumberField(
 
 @Composable
 private fun MeasurementPhotoSection(
-    pendingPhotoPath: String?,
+    photoPath: String?,
     onRemovePhoto: () -> Unit,
     onOpenCamera: () -> Unit,
     onOpenGallery: () -> Unit,
@@ -453,13 +549,13 @@ private fun MeasurementPhotoSection(
                 Text(stringResource(R.string.measurements_photo_gallery))
             }
         }
-        if (pendingPhotoPath != null && MeasurementPhotoStore.exists(pendingPhotoPath)) {
+        if (photoPath != null && MeasurementPhotoStore.exists(photoPath)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(TreinosSpacing.spaceXs),
             ) {
                 AsyncImage(
-                    model = File(pendingPhotoPath),
+                    model = File(photoPath),
                     contentDescription = stringResource(R.string.measurements_photo_thumbnail),
                     modifier = Modifier.size(96.dp),
                 )
@@ -481,6 +577,8 @@ private fun MeasurementPhotoSection(
 private fun MeasurementTrendCard(
     measurements: List<BodyMeasurementEntity>,
     onCopyLatestToProfile: () -> Unit,
+    onCompare: () -> Unit,
+    canCompare: Boolean,
 ) {
     val points = remember(measurements) { weightTrendPoints(measurements) }
     val delta = remember(measurements) { trendDeltaKg(measurements) }
@@ -518,6 +616,11 @@ private fun MeasurementTrendCard(
                     Text(stringResource(R.string.measurements_copy_profile))
                 }
             }
+            if (canCompare) {
+                OutlinedButton(onClick = onCompare, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.measurement_compare_photos))
+                }
+            }
         }
     }
 }
@@ -525,9 +628,21 @@ private fun MeasurementTrendCard(
 @Composable
 private fun MeasurementRow(
     measurement: BodyMeasurementEntity,
+    isEditing: Boolean,
+    onEdit: () -> Unit,
     onDelete: () -> Unit,
+    onOpenPhoto: (String) -> Unit,
 ) {
-    Card(modifier = Modifier.fillMaxWidth()) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = androidx.compose.material3.CardDefaults.cardColors(
+            containerColor = if (isEditing) {
+                MaterialTheme.colorScheme.primaryContainer
+            } else {
+                MaterialTheme.colorScheme.surfaceContainerLow
+            },
+        ),
+    ) {
         Row(
             modifier = Modifier.padding(TreinosSpacing.spaceS),
             verticalAlignment = Alignment.Top,
@@ -567,7 +682,9 @@ private fun MeasurementRow(
                         AsyncImage(
                             model = File(measurement.photoPath),
                             contentDescription = stringResource(R.string.measurements_photo_thumbnail),
-                            modifier = Modifier.size(72.dp),
+                            modifier = Modifier
+                                .size(72.dp)
+                                .clickable { onOpenPhoto(measurement.photoPath) },
                         )
                     } else {
                         // Regra 12: medida importada sem o arquivo continua válida.
@@ -579,12 +696,107 @@ private fun MeasurementRow(
                     }
                 }
             }
-            IconButton(onClick = onDelete, modifier = Modifier.minimumInteractiveComponentSize()) {
-                Icon(
-                    imageVector = Icons.Default.Delete,
-                    contentDescription = stringResource(R.string.common_delete),
-                    tint = MaterialTheme.colorScheme.error,
+            Column(verticalArrangement = Arrangement.spacedBy(TreinosSpacing.space2xs)) {
+                IconButton(
+                    onClick = onEdit,
+                    modifier = Modifier.minimumInteractiveComponentSize(),
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Edit,
+                        contentDescription = stringResource(R.string.measurement_edit),
+                    )
+                }
+                IconButton(onClick = onDelete, modifier = Modifier.minimumInteractiveComponentSize()) {
+                    Icon(
+                        imageVector = Icons.Default.Delete,
+                        contentDescription = stringResource(R.string.common_delete),
+                        tint = MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Visualizador em tela cheia (H6-5 regra 3). */
+@Composable
+private fun PhotoViewerDialog(
+    photoPath: String,
+    caption: String,
+    onDismiss: () -> Unit,
+) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .clickable(onClick = onDismiss),
+            contentAlignment = Alignment.Center,
+        ) {
+            AsyncImage(
+                model = File(photoPath),
+                contentDescription = stringResource(R.string.measurements_photo_thumbnail),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            if (caption.isNotBlank()) {
+                Text(
+                    text = caption,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(TreinosSpacing.spaceM),
                 )
+            }
+        }
+    }
+}
+
+/** Duas fotos lado a lado, identificadas pela data (H6-5 regra 3). */
+@Composable
+private fun ComparePhotosDialog(
+    photos: List<Pair<String, Long>>,
+    onDismiss: () -> Unit,
+) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(TreinosSpacing.spaceM),
+            verticalArrangement = Arrangement.spacedBy(TreinosSpacing.spaceS),
+        ) {
+            Text(
+                text = stringResource(R.string.measurement_compare_photos),
+                style = MaterialTheme.typography.titleMedium,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(TreinosSpacing.spaceS),
+            ) {
+                photos.forEach { (path, measuredAt) ->
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(TreinosSpacing.space2xs),
+                    ) {
+                        AsyncImage(
+                            model = File(path),
+                            contentDescription = stringResource(R.string.measurements_photo_thumbnail),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Text(
+                            text = formatDateTime(measuredAt),
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                }
+            }
+            TextButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(R.string.common_close))
             }
         }
     }

@@ -1,5 +1,6 @@
 package com.treinos.app.ui.screens
 
+import com.treinos.app.ui.appLocale
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -41,6 +42,7 @@ class RunWorkoutScreenTest {
         val conf = context.resources.configuration
         conf.setLocale(Locale("pt", "BR"))
         context.resources.updateConfiguration(conf, context.resources.displayMetrics)
+        appLocale = Locale("pt", "BR")
     }
 
     @Test

@@ -8,7 +8,7 @@
 | MoSCoW | `M` |
 | Versão alvo | `1.10.1` (patch; se sair junto com feats do H6, `1.11.0`) |
 | Spec aprovada em | `pendente de aprovação` (proposta de 2026-11-18) |
-| Implementação | `pendente` |
+| Implementação | `concluída em 2026-11-29` (validação por `./scripts/verify.sh`) |
 | Depende de | Nada |
 
 ## Objetivo

@@ -4,6 +4,8 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
@@ -25,7 +27,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -44,8 +48,7 @@ import com.treinos.wear.tile.WorkoutTileService
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
-import java.math.BigDecimal
-import java.math.RoundingMode
+import java.util.Locale
 import java.util.UUID
 
 class WorkoutWearActivity : ComponentActivity() {
@@ -326,6 +329,7 @@ fun WorkoutWearScreen(
                     started = standaloneStarted,
                     restante = standaloneRestante,
                     padHorizontal = padHorizontal,
+                    roundScreen = redonda,
                     onStart = onStandaloneStart,
                     onLogSet = onStandaloneLogSet,
                     onSkipRest = onStandaloneSkipRest,
@@ -468,10 +472,22 @@ fun WorkoutWearScreen(
                     }
                 }
 
+                // H6-2: fim do descanso — um háptico e um anúncio, uma vez.
+                val restFinishedLabel = stringResource(R.string.wear_rest_finished_announcement)
+                LaunchedEffect(timerState.restJustFinished) {
+                    if (timerState.restJustFinished) {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    }
+                }
+
                 androidx.compose.foundation.layout.Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(horizontal = padHorizontal, vertical = 16.dp),
+                        .verticalScroll(rememberScrollState())
+                        .padding(
+                            horizontal = padHorizontal,
+                            vertical = if (redonda) 28.dp else 16.dp,
+                        ),
                     verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
@@ -499,7 +515,12 @@ fun WorkoutWearScreen(
                             fontSize = 14.sp,
                         )
                     }
-                    val ultima = formatLastSet(state.lastWeightKg, state.lastReps)
+                    val ultima = formatLastSet(
+                        state.lastWeightKg,
+                        state.lastReps,
+                        unitKg = stringResource(R.string.unit_kg),
+                        unitReps = stringResource(R.string.unit_reps),
+                    )
                     if (ultima != null) {
                         Text(
                             text = stringResource(R.string.last_set_format, ultima),
@@ -523,7 +544,7 @@ fun WorkoutWearScreen(
                             onClick = { editor = WearSetEditor.reduce(editor, WearSetEditorAction.DecrementWeight) },
                         )
                         Text(
-                            text = formatarCarga(editor.weightKg),
+                            text = formatarCarga(editor.weightKg, stringResource(R.string.unit_kg)),
                             fontSize = 14.sp,
                         )
                         StepButton(
@@ -559,12 +580,27 @@ fun WorkoutWearScreen(
                         // Descanso em curso: a informação mais importante da tela
                         // agora — número grande e na cor de destaque.
                         val restLabel = stringResource(R.string.rest_remaining_format, timerState.remainingSeconds)
+                        val anunciarMarco = timerState.remainingSeconds in setOf(60, 30, 10)
                         Text(
                             text = restLabel,
                             fontSize = 26.sp,
                             style = MaterialTheme.typography.titleLarge,
                             color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.semantics { contentDescription = restLabel },
+                            modifier = Modifier.semantics {
+                                contentDescription = restLabel
+                                if (anunciarMarco) liveRegion = LiveRegionMode.Polite
+                            },
+                        )
+                    }
+                    if (timerState.restJustFinished) {
+                        Text(
+                            text = restFinishedLabel,
+                            fontSize = 16.sp,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.semantics {
+                                contentDescription = restFinishedLabel
+                                liveRegion = LiveRegionMode.Polite
+                            },
                         )
                     }
                     val completeSetLabel = stringResource(R.string.complete_set)
@@ -651,14 +687,16 @@ fun WorkoutWearScreen(
                         )
                     }
                     state.liveDistanceMeters?.takeIf { it > 0.0 }?.let { meters ->
+                        val km = String.format(Locale.getDefault(), "%.1f", meters / 1000.0)
                         Text(
-                            text = "${"%.1f".format(meters / 1000.0)} km",
+                            text = stringResource(R.string.run_distance_km_format, km),
                             fontSize = 14.sp,
                         )
                     }
                     state.livePaceSecondsPerKm?.let { pace ->
+                        val paceLabel = String.format(Locale.getDefault(), "%d:%02d", pace / 60, pace % 60)
                         Text(
-                            text = "${pace / 60}:${(pace % 60).toString().padStart(2, '0')} /km",
+                            text = stringResource(R.string.run_pace_km_format, paceLabel),
                             fontSize = 14.sp,
                         )
                     }
@@ -761,6 +799,7 @@ private fun StandaloneScreen(
     started: Boolean,
     restante: Int,
     padHorizontal: Dp,
+    roundScreen: Boolean = false,
     onStart: () -> Unit,
     onLogSet: (Int?, Double?) -> Unit,
     onSkipRest: () -> Unit,
@@ -770,7 +809,11 @@ private fun StandaloneScreen(
     androidx.compose.foundation.layout.Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = padHorizontal, vertical = 16.dp),
+            .verticalScroll(rememberScrollState())
+            .padding(
+                horizontal = padHorizontal,
+                vertical = if (roundScreen) 28.dp else 16.dp,
+            ),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
     ) {
@@ -823,6 +866,17 @@ private fun StandaloneScreen(
                 }
             }
             WearSessionKind.from(standalone.modality) == WearSessionKind.Strength -> {
+                val haptic = LocalHapticFeedback.current
+                var ultimoLogAt by remember { mutableStateOf(0L) }
+                var restanteAnterior by remember { mutableStateOf(restante) }
+                // H6-2: fim do descanso no standalone — mesmo háptico/anúncio
+                // do modo conectado, disparado uma vez na transição para zero.
+                LaunchedEffect(restante) {
+                    if (restante <= 0 && restanteAnterior > 0) {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    }
+                    restanteAnterior = restante
+                }
                 var editor by remember(standalone.exerciseIndex) {
                     mutableStateOf(WearSetEditorState(0.0, WearSetEditor.DEFAULT_REPS))
                 }
@@ -867,7 +921,7 @@ private fun StandaloneScreen(
                         descricao = stringResource(R.string.editor_decrease_weight_desc),
                         onClick = { editor = WearSetEditor.reduce(editor, WearSetEditorAction.DecrementWeight) },
                     )
-                    Text(text = formatarCarga(editor.weightKg), fontSize = 14.sp)
+                    Text(text = formatarCarga(editor.weightKg, stringResource(R.string.unit_kg)), fontSize = 14.sp)
                     StepButton(
                         label = stringResource(R.string.editor_increase),
                         descricao = stringResource(R.string.editor_increase_weight_desc),
@@ -893,18 +947,36 @@ private fun StandaloneScreen(
                 }
                 if (restante > 0) {
                     val restLabel = stringResource(R.string.rest_remaining_format, restante)
+                    val anunciarMarco = restante in setOf(60, 30, 10)
                     Text(
                         text = restLabel,
                         fontSize = 26.sp,
                         style = MaterialTheme.typography.titleLarge,
                         color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.semantics { contentDescription = restLabel },
+                        modifier = Modifier.semantics {
+                            contentDescription = restLabel
+                            if (anunciarMarco) liveRegion = LiveRegionMode.Polite
+                        },
+                    )
+                } else if (restanteAnterior > 0) {
+                    val restFinishedLabel = stringResource(R.string.wear_rest_finished_announcement)
+                    Text(
+                        text = restFinishedLabel,
+                        fontSize = 16.sp,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.semantics {
+                            contentDescription = restFinishedLabel
+                            liveRegion = LiveRegionMode.Polite
+                        },
                     )
                 }
                 val completeSetLabel = stringResource(R.string.complete_set)
-                val haptic = LocalHapticFeedback.current
                 Button(
                     onClick = {
+                        // H6-2: janela de 1 s contra toque duplo no "Concluir série".
+                        val agora = System.currentTimeMillis()
+                        if (agora - ultimoLogAt < 1_000L) return@Button
+                        ultimoLogAt = agora
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         // H4-15: carga 0,0 = sem carga (peso corporal) → null.
                         onLogSet(editor.reps, editor.weightKg.takeIf { it != 0.0 })
@@ -954,8 +1026,8 @@ private fun StandaloneScreen(
     }
 }
 
-/** Carga do editor sempre com 1 casa decimal ("20,0 kg"), como em WearFormat. */
-private fun formatarCarga(weightKg: Double): String {
-    val texto = BigDecimal.valueOf(weightKg).setScale(1, RoundingMode.HALF_UP).toPlainString()
-    return "${texto.replace('.', ',')} kg"
+/** Carga do editor com 1 casa decimal no locale do pulso (H6-3). */
+private fun formatarCarga(weightKg: Double, unitKg: String): String {
+    val texto = String.format(Locale.getDefault(), "%.1f", weightKg)
+    return "$texto $unitKg"
 }

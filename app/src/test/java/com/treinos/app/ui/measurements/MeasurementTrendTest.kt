@@ -1,5 +1,8 @@
 package com.treinos.app.ui.measurements
 
+import org.junit.Before
+import java.util.Locale
+import com.treinos.app.ui.appLocale
 import com.treinos.app.data.local.BodyMeasurementEntity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -31,6 +34,11 @@ class MeasurementTrendTest {
         weightKg = weightKg,
         waistCm = waistCm,
     )
+
+    @Before
+    fun setPtLocale() {
+        appLocale = Locale("pt", "BR")
+    }
 
     @Test
     fun pontos_em_ordem_cronologica() {

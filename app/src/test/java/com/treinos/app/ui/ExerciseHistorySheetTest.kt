@@ -1,5 +1,6 @@
 package com.treinos.app.ui
 
+import com.treinos.app.ui.appLocale
 import android.content.Context
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -43,6 +44,7 @@ class ExerciseHistorySheetTest {
         val conf = context.resources.configuration
         conf.setLocale(Locale("pt", "BR"))
         context.resources.updateConfiguration(conf, context.resources.displayMetrics)
+        appLocale = Locale("pt", "BR")
     }
 
     private fun millis(date: LocalDate): Long =

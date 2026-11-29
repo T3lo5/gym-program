@@ -1,5 +1,6 @@
 package com.treinos.app.ui.screens
 
+import com.treinos.app.ui.appLocale
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -53,6 +54,27 @@ class GenerateScreenTest {
         val conf = context.resources.configuration
         conf.setLocale(Locale("pt", "BR"))
         context.resources.updateConfiguration(conf, context.resources.displayMetrics)
+        appLocale = Locale("pt", "BR")
+    }
+
+    @Test
+    fun rascunho_em_andamento_vence_a_ultima_config_salva() {
+        val drafts = mutableListOf<GenerateConfig>()
+        composeRule.setContent {
+            GenerateScreen(
+                isGenerating = false,
+                onBack = {},
+                savedConfig = GenerateConfig(goal = "strength"),
+                draftConfig = GenerateConfig(goal = "fat_loss"),
+                onDraftChange = { drafts.add(it) },
+                onGenerate = { _, _, _, _, _, _, _, _, _, _, _, _, _, _ -> },
+            )
+        }
+        // H6-5: o rascunho é emitido na primeira composição e vence a config
+        // salva — é isso que sobrevive à rotação e ao processo morto.
+        composeRule.waitForIdle()
+        assertTrue(drafts.isNotEmpty())
+        assertEquals("fat_loss", drafts.last().goal)
     }
 
     @Test

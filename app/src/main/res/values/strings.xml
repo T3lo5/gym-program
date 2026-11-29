@@ -721,6 +721,7 @@
     <string name="msg_save_activity_error">Não foi possível salvar a atividade.</string>
     <string name="msg_delete_activity_error">Não foi possível excluir o registro.</string>
     <string name="msg_review_error">Não foi possível revisar o plano.</string>
+    <string name="msg_review_busy">Termine a geração em andamento antes de revisar o plano.</string>
     <string name="msg_review_apply_error">Não foi possível aplicar a revisão.</string>
     <string name="msg_review_postpone_error">Não foi possível adiar a revisão.</string>
     <string name="msg_review_applied">Plano atualizado com a revisão.</string>
@@ -801,6 +802,7 @@
     <string name="settings_measurements_desc">Registre peso, gordura e circunferências com fotos de progresso. Tudo fica no aparelho.</string>
     <string name="settings_measurements_open">Abrir</string>
     <string name="measurements_form_title">Nova medida</string>
+    <string name="measurements_form_title_edit">Editar medida</string>
     <string name="measurements_field_date">Data</string>
     <string name="measurements_field_weight">Peso (kg)</string>
     <string name="measurements_field_body_fat">Gordura corporal (%)</string>
@@ -840,6 +842,8 @@
     <string name="msg_measurement_saved">Medida registrada.</string>
     <string name="msg_measurement_deleted">Medida excluída.</string>
     <string name="msg_measurement_save_error">Não foi possível salvar a medida.</string>
+    <string name="msg_measurement_updated">Medida atualizada.</string>
+    <string name="msg_measurement_update_error">Não foi possível atualizar a medida.</string>
     <string name="msg_measurement_delete_error">Não foi possível excluir a medida.</string>
     <string name="msg_measurement_photo_error">Não foi possível salvar a foto.</string>
     <string name="msg_measurement_copy_done">Perfil atualizado com o último peso (%1$s).</string>
@@ -933,4 +937,43 @@
     <string name="badge_colecionador_de_recordes_desc">Bata 5 recordes pessoais.</string>
     <string name="badge_maratonista_modalidade_title">Maratonista de modalidade</string>
     <string name="badge_maratonista_modalidade_desc">Treine nas três modalidades (força, corrida, mobilidade).</string>
+
+    <!-- H6-2: loop de execução — alvo, descanso zerado, superset e série extra -->
+    <string name="workout_target_reps">Alvo: %1$s</string>
+    <string name="workout_current_exercise">Exercício atual</string>
+    <string name="workout_extra_set">+ série</string>
+    <string name="workout_rest_restarted">Reiniciar</string>
+    <string name="workout_next_up">A seguir: %1$s</string>
+    <string name="workout_pr_banner">Novo recorde: %1$s</string>
+    <string name="workout_set_dialog_helper_target">Planejado: %1$d séries. Alvo: %2$s. Preencha o que você fez.</string>
+    <string name="wear_rest_finished_announcement">Descanso encerrado</string>
+
+    <!-- H6-3: templates de TalkBack (paridade EN obrigatória) -->
+    <string name="a11y_exercise_format">Exercício %1$s</string>
+    <string name="a11y_unnamed">sem nome</string>
+    <string name="a11y_set_format">Série %1$d%2$s</string>
+    <string name="a11y_reps_format">%1$d repetições</string>
+    <string name="a11y_kg_format">%1$s quilos</string>
+    <string name="a11y_rpe_format">RPE %1$s</string>
+    <string name="a11y_progress_format">%1$d de %2$d séries concluídas</string>
+    <string name="a11y_rest_state_format">Descanso: %1$d segundos restantes de %2$d</string>
+    <string name="a11y_review_due_format">Revisão atrasada desde %1$s</string>
+    <string name="a11y_review_next_format">Próxima revisão em %1$s</string>
+    <string name="a11y_set_completed_suffix">concluída</string>
+    <string name="home_sessions_per_week_format">%1$d treinos por semana</string>
+    <string name="history_day_a11y_format">%1$s, %2$d treinos</string>
+    <string name="history_day_a11y_format_one">%1$s, %2$d treino</string>
+    <string name="history_day_a11y_none_format">%1$s, sem treino</string>
+    <string name="chart_truncated_format">Mostrando os últimos %1$d</string>
+    <string name="measurement_edit">Editar</string>
+    <string name="measurement_compare_photos">Comparar fotos</string>
+    <string name="streak_open_history">Abrir histórico</string>
+    <string name="review_early_title">Revisão antecipada</string>
+    <string name="review_early_desc">Seu plano vence em %1$s. Quer revisar agora com base no que você já fez?</string>
+    <string name="review_menu_now">Revisar agora</string>
+    <string name="review_reviewing">Revisando…</string>
+    <string name="review_early_desc_soon">Quer revisar agora com base no que você já fez?</string>
+    <string name="review_dialog_title">Revisão do plano</string>
+    <string name="review_apply">Aplicar revisão</string>
+    <string name="review_discard">Descartar revisão</string>
 </resources>

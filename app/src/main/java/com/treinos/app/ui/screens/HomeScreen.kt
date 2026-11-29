@@ -24,6 +24,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -52,6 +53,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -122,6 +124,8 @@ fun HomeScreen(
     exerciseMedia: Map<String, ExerciseMedia> = emptyMap(),
     onGenerate: () -> Unit,
     onHistory: () -> Unit,
+    // H6-5 regra 5: o streak abre o histórico no mês corrente.
+    onOpenStreak: () -> Unit = {},
     onSettings: () -> Unit,
     onStartDay: (Long) -> Unit,
     onResume: () -> Unit,
@@ -129,6 +133,14 @@ fun HomeScreen(
     onLogActivity: () -> Unit,
     onOpenMobility: () -> Unit = {},
     onPostponeReview: (Long) -> Unit = {},
+    // H6-6: revisão sob demanda/antecipada — proposta → aceitar/descartar.
+    onReviewNow: () -> Unit = {},
+    onAcceptReview: () -> Unit = {},
+    onDiscardReview: () -> Unit = {},
+    onClearReviewMessage: () -> Unit = {},
+    isReviewing: Boolean = false,
+    reviewChanges: List<String> = emptyList(),
+    reviewMessage: String? = null,
     onDismissDeloadNotice: () -> Unit = {},
     plans: List<WorkoutPlanWithDetails> = emptyList(),
     plansState: UiState<List<WorkoutPlanWithDetails>> = UiState.Content(emptyList()),
@@ -248,11 +260,25 @@ fun HomeScreen(
                 }
             }
 
-            // H4-13: card de consistência logo após o treino em andamento —
-            // só aparece com pelo menos um treino concluído (regra 12); sem
-            // histórico, a Home fica como está.
+            // H6-5 regra 6: o herói "Hoje" vem logo após o treino em andamento.
+            // Com geração pendente ativa, a ordem resumo → pendente → herói se
+            // mantém (os dois cards acima continuam na frente).
+            if (plan != null && todaySession != null && todaySession !is TodaySession.Rest) {
+                item { TodayHeroCard(todaySession, onStartDay) }
+            }
+
+            // H4-13: card de consistência depois do herói — só aparece com pelo
+            // menos um treino concluído (regra 12); sem histórico, a Home fica
+            // como está.
             if (streak.bestDays > 0) {
-                item { TopMetricsCard(streak, latestWeightKg, onOpenMeasurements) }
+                item {
+                    TopMetricsCard(
+                        streak = streak,
+                        latestWeightKg = latestWeightKg,
+                        onOpenMeasurements = onOpenMeasurements,
+                        onOpenStreak = onOpenStreak,
+                    )
+                }
             } else {
                 item { MeasurementsShortcutCard(latestWeightKg, onOpenMeasurements) }
             }
@@ -344,22 +370,29 @@ fun HomeScreen(
                     )
                 }
             } else {
-                // H6-1: plano flexível (Rest) não renderiza herói — a spec H3-28
-                // manda não mostrar card quando hoje é descanso sem sessão fixa.
-                if (todaySession != null && todaySession !is TodaySession.Rest) {
-                    item { TodayHeroCard(todaySession, onStartDay) }
-                }
-
+                // H6-1/H6-5: plano flexível (Rest) não renderiza herói; quando
+                // há sessão, o herói já foi emitido logo após o InProgressCard.
                 item { HomeQuickActions(onGenerate, onLogActivity, onOpenMobility) }
 
                 // Seletor de plano ativo: dropdown + botão de gerenciar
-                item { ActivePlanSelector(plans, plan, fallbackReasonLabel, onSelectPlan, onDeletePlan) }
+                item { ActivePlanSelector(plans, plan, fallbackReasonLabel, onSelectPlan, onDeletePlan, onReviewNow) }
 
                 if (reviewIsDue(plan.plan.nextReviewAt)) {
                     item {
                         ReviewPlanCard(
                             reviewDate = formatReviewDate(plan.plan.nextReviewAt).orEmpty(),
                             onGenerate = onGenerate,
+                            onPostpone = { onPostponeReview(plan.plan.id) },
+                        )
+                    }
+                } else if (plan.plan.kind != "extra") {
+                    // H6-6 regra 1: com plano `main`, a revisão antecipada fica
+                    // sempre acessível — não só quando o prazo vence.
+                    item {
+                        EarlyReviewCard(
+                            reviewDate = formatReviewDate(plan.plan.nextReviewAt).orEmpty(),
+                            isReviewing = isReviewing,
+                            onReview = onReviewNow,
                             onPostpone = { onPostponeReview(plan.plan.id) },
                         )
                     }
@@ -459,6 +492,53 @@ fun HomeScreen(
             dismissButton = {
                 TextButton(onClick = { showDeletePlanDialog = false }) {
                     Text(stringResource(R.string.common_cancel))
+                }
+            },
+        )
+    }
+
+    // H6-6: proposta de revisão — o aceite só acontece aqui, explícito.
+    if (reviewMessage != null) {
+        AlertDialog(
+            onDismissRequest = onClearReviewMessage,
+            title = { Text(stringResource(R.string.review_dialog_title)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(TreinosSpacing.spaceXs)) {
+                    Text(reviewMessage)
+                    reviewChanges.forEach { change ->
+                        Text(
+                            text = "• $change",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                if (reviewChanges.isNotEmpty()) {
+                    TextButton(
+                        onClick = onAcceptReview,
+                        modifier = Modifier.minimumInteractiveComponentSize(),
+                    ) {
+                        Text(stringResource(R.string.review_apply))
+                    }
+                } else {
+                    TextButton(
+                        onClick = onClearReviewMessage,
+                        modifier = Modifier.minimumInteractiveComponentSize(),
+                    ) {
+                        Text(stringResource(R.string.common_ok))
+                    }
+                }
+            },
+            dismissButton = {
+                if (reviewChanges.isNotEmpty()) {
+                    TextButton(
+                        onClick = onDiscardReview,
+                        modifier = Modifier.minimumInteractiveComponentSize(),
+                    ) {
+                        Text(stringResource(R.string.review_discard))
+                    }
                 }
             },
         )
@@ -1103,13 +1183,20 @@ private fun TopMetricsCard(
     streak: StreakSummary,
     latestWeightKg: Double?,
     onOpenMeasurements: () -> Unit,
+    onOpenStreak: () -> Unit = {},
 ) {
+    val streakOpenHistoryDescription = stringResource(R.string.streak_open_history)
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(TreinosSpacing.spaceS),
     ) {
-        // Streak mini-card
-        Card(modifier = Modifier.weight(1f)) {
+        // Streak mini-card — H6-5 regra 5: abre o histórico no mês corrente.
+        Card(
+            modifier = Modifier
+                .weight(1f)
+                .clickable(onClick = onOpenStreak)
+                .semantics { contentDescription = streakOpenHistoryDescription },
+        ) {
             Column(
                 modifier = Modifier.padding(TreinosSpacing.spaceM),
                 verticalArrangement = Arrangement.spacedBy(TreinosSpacing.space2xs),
@@ -1179,6 +1266,8 @@ private fun ActivePlanSelector(
     fallbackReasonLabel: String? = null,
     onSelectPlan: (Long) -> Unit,
     onDeletePlan: (Long) -> Unit,
+    // H6-6: revisão sob demanda pelo menu ⋮ do card do plano ativo.
+    onReviewNow: () -> Unit = {},
 ) {
     val entity = currentPlan.plan
     val review = formatReviewDate(entity.nextReviewAt)
@@ -1275,6 +1364,23 @@ private fun ActivePlanSelector(
                                     modifier = Modifier.size(20.dp),
                                 )
                             }
+                        },
+                    )
+                }
+                if (entity.kind != "extra") {
+                    // H6-6 regra 1: gatilho sempre disponível com plano `main`.
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.review_menu_now)) },
+                        onClick = {
+                            showPlanMenu = false
+                            onReviewNow()
+                        },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Default.Refresh,
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp),
+                            )
                         },
                     )
                 }
@@ -1401,9 +1507,67 @@ private fun ReviewPlanCard(reviewDate: String, onGenerate: () -> Unit, onPostpon
     }
 }
 
+/**
+ * H6-6: card de revisão antecipada — sempre visível com plano `main`, mesmo
+ * antes do prazo. "Revisar agora" roda a revisão com o histórico do ciclo.
+ */
 @Composable
-private fun DeloadNoticeCard(week: Int, onDismiss: () -> Unit) {
-    Card(modifier = Modifier.fillMaxWidth()) {
+private fun EarlyReviewCard(
+    reviewDate: String,
+    isReviewing: Boolean,
+    onReview: () -> Unit,
+    onPostpone: () -> Unit,
+) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics(mergeDescendants = true) {
+                if (reviewDate.isNotBlank()) stateDescription = reviewStateDescription(reviewDate, false)
+            },
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+        ),
+    ) {
+        Column(
+            modifier = Modifier.padding(TreinosSpacing.spaceM),
+            verticalArrangement = Arrangement.spacedBy(TreinosSpacing.spaceXs),
+        ) {
+            Text(
+                text = stringResource(R.string.review_early_title),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.semantics { heading() },
+            )
+            Text(
+                text = if (reviewDate.isNotBlank()) {
+                    stringResource(R.string.review_early_desc, reviewDate)
+                } else {
+                    stringResource(R.string.review_early_desc_soon)
+                },
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(TreinosSpacing.spaceXs)) {
+                BusyButton(
+                    busy = isReviewing,
+                    idleText = stringResource(R.string.review_menu_now),
+                    busyText = stringResource(R.string.review_reviewing),
+                    onClick = onReview,
+                    modifier = Modifier.minimumInteractiveComponentSize(),
+                )
+                OutlinedButton(
+                    onClick = onPostpone,
+                    enabled = !isReviewing,
+                    modifier = Modifier.minimumInteractiveComponentSize(),
+                ) {
+                    Text(stringResource(R.string.home_review_postpone, REVIEW_POSTPONE_WEEKS))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DeloadNoticeCard(week: Int, onDismiss: () -> Unit) {    Card(modifier = Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier.padding(TreinosSpacing.spaceM),
             verticalArrangement = Arrangement.spacedBy(TreinosSpacing.spaceXs),

@@ -267,8 +267,8 @@ spec em [docs/specs/](docs/specs/) definindo como ele deve ser feito.
 
 | Horizonte | Foco |
 |---|---|
-| Concluído | H1-1 a H1-7, H2-1 a H2-7, H3-1/H3-2/H3-3/H3-5, H3-6/H3-7/H3-10/H3-11/H3-12/H3-13/H3-15/H3-16, H3-17 a H3-20 (MVP do relógio), H3-21 a H3-24, H3-27 a H3-32, H3-36 a H3-43 (detalhes e evidência em `ROADMAP.md` §4.1) |
-| Pendente / Won't now | Horizon 5 em preparação (H5-1/H5-2 concluídos); H3-8/H3-9 backup em nuvem do usuário |
+| Concluído | H1-1 a H1-7, H2-1 a H2-7, H3-1/H3-2/H3-3/H3-5, H3-6/H3-7/H3-10/H3-11/H3-12/H3-13/H3-15/H3-16, H3-17 a H3-20 (MVP do relógio), H3-21 a H3-24, H3-27 a H3-32, H3-36 a H3-43, H4-1 a H4-16, H5-1 a H5-6, H6-1 a H6-8 (detalhes e evidência em `ROADMAP.md` §4.1 e no Horizon 6) |
+| Pendente / Won't now | H3-8/H3-9 backup em nuvem do usuário |
 
 Para preparar o backend em uma instância pessoal, consulte
 [docs/DEPLOY-ON-DEMAND.md](docs/DEPLOY-ON-DEMAND.md).

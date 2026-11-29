@@ -200,6 +200,29 @@ fun SetEditDialog(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next),
                     modifier = Modifier.fillMaxWidth(),
                 )
+                // H6-2: quebra de anilhas inline sob a carga (o atalho
+                // colapsável continua abaixo). Campo vazio/inválido → nada.
+                plateInventory?.let { inventory ->
+                    parseDecimalInput(weight)?.let { carga ->
+                        plateBreakdown(carga, inventory)
+                    }
+                }?.let { breakdownInline ->
+                    if (breakdownInline.perSideKg.isNotEmpty()) {
+                        Text(
+                            text = stringResource(
+                                R.string.workout_plate_per_side,
+                                breakdownInline.perSideKg.joinToString(" + ") { plateLabel(it) },
+                            ),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                    Text(
+                        text = stringResource(R.string.workout_plate_total, plateLabel(breakdownInline.loadedKg)),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 OutlinedTextField(
                     value = rpe,
                     onValueChange = { value ->

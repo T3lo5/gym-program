@@ -176,14 +176,6 @@ fun levelColor(level: Int): Int = LEVELS.firstOrNull { it.level == level }?.colo
 private fun sessionDate(session: SessionWithExercises): LocalDate =
     sessionDay(session)
 
-/** Datas distintas com sessão concluída, descartando datas futuras. */
-private fun completedDates(sessions: List<SessionWithExercises>, today: LocalDate): Set<LocalDate> =
-    sessions
-        .filter { it.session.status == STATUS_COMPLETED }
-        .mapNotNull { sessionDate(it) }
-        .filter { !it.isAfter(today) }
-        .toSet()
-
 /** Modalidades distintas em sessões concluídas. */
 private fun completedModalities(sessions: List<SessionWithExercises>): Set<String> =
     sessions
@@ -192,16 +184,37 @@ private fun completedModalities(sessions: List<SessionWithExercises>): Set<Strin
         .toSet()
 
 /**
- * Número de exercícios com pelo menos um recorde pessoal (reusa o motor
- * canônico da H4-1).
+ * Recordes pessoais de todos os exercícios presentes nas sessões, do mais
+ * antigo ao mais recente (H6-8: data real de desbloqueio por badge de PR).
  */
-private fun countPersonalRecords(sessions: List<SessionWithExercises>): Int {
+private fun personalRecordsChronological(
+    sessions: List<SessionWithExercises>,
+): List<PersonalRecord> {
     val ids = linkedSetOf<String>()
     sessions.forEach { session ->
         session.exercises.forEach { exercise -> ids.add(exercise.exercise.exerciseId) }
     }
-    return ids.count { id -> personalRecord(sessions, id) != null }
+    return ids.mapNotNull { id -> personalRecord(sessions, id) }
+        .filter { it.achievedAtMillis != null }
+        .sortedBy { it.achievedAtMillis }
 }
+
+/** Primeira sessão concluída de cada modalidade, para o badge "maratonista". */
+private fun firstByModality(
+    completed: List<SessionWithExercises>,
+): Map<String, Long> = completed
+    .sortedBy { it.session.startedAt }
+    .groupBy { it.session.modality }
+    .mapValues { (_, sessions) -> sessions.first().session.startedAt }
+
+/** Início (epoch millis) da sessão concluída numa data, para badges de streak. */
+private fun firstSessionStartedOn(
+    completed: List<SessionWithExercises>,
+    date: LocalDate,
+): Long? = completed
+    .filter { sessionDate(it) == date }
+    .minByOrNull { it.session.startedAt }
+    ?.session?.startedAt
 
 /**
  * Calcula o estado de gamificação a partir das sessões, streak e hoje.
@@ -220,7 +233,33 @@ fun computeGamificationState(
     val xpRequiredForNext = xpRequiredForLevel(level + 1)
     val xpToNext = if (xpRequiredForNext <= xpRequiredForCurrent) 0 else xpRequiredForNext - xp
     val modalities = completedModalities(completed)
-    val totalPrs = countPersonalRecords(sessions)
+    val chronological = completed.sortedBy { it.session.startedAt }
+    val prs = personalRecordsChronological(sessions)
+    val totalPrs = prs.size
+    val modalityFirsts = firstByModality(completed)
+
+    /**
+     * H6-8: data de desbloqueio derivada do gatilho real de cada badge —
+     * N-ésima sessão, N-ésimo PR cronológico, dia em que a sequência fechou
+     * ou primeira sessão da última modalidade a entrar.
+     */
+    fun unlockedAtFor(badgeId: String): Long? = when (badgeId) {
+        "primeiro_treino" -> chronological.getOrNull(0)?.session?.startedAt
+        "semana_de_ouro" -> chronological.getOrNull(6)?.session?.startedAt
+        "marcador_cem" -> chronological.getOrNull(99)?.session?.startedAt
+        "estreia_de_streak" -> streak.lastCompletedDate
+            ?.minusDays(2)
+            ?.let { firstSessionStartedOn(completed, it) }
+        "semana_ininterrupta" -> streak.lastCompletedDate
+            ?.minusDays(6)
+            ?.let { firstSessionStartedOn(completed, it) }
+        "primeiro_recorde" -> prs.getOrNull(0)?.achievedAtMillis
+        "colecionador_de_recordes" -> prs.getOrNull(4)?.achievedAtMillis
+        "maratonista_modalidade" -> listOf(MODALITY_STRENGTH, MODALITY_RUN, MODALITY_MOBILITY)
+            .mapNotNull { modalityFirsts[it] }
+            .maxOrNull()
+        else -> null
+    }
 
     val badges = BADGE_CATALOG.map { badge ->
         val unlocked = when (badge.id) {
@@ -239,8 +278,7 @@ fun computeGamificationState(
             modalities.contains(MODALITY_MOBILITY)
         val unlockedFinal = if (badge.id == "maratonista_modalidade") maratonista else unlocked
         val unlockedAt = if (unlockedFinal) {
-            // Primeira sessão concluída como aproximação da data de desbloqueio.
-            completed.firstOrNull()?.session?.startedAt ?: null
+            unlockedAtFor(badge.id) ?: chronological.firstOrNull()?.session?.startedAt
         } else null
         badge.copy(unlocked = unlockedFinal, unlockedAt = unlockedAt)
     }

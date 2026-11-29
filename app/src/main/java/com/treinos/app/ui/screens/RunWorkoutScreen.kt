@@ -47,6 +47,7 @@ import com.treinos.app.ui.hapticFeedbackForEvent
 import com.treinos.app.ui.parseDraftNumber
 import com.treinos.app.ui.parseDistanceKm
 import com.treinos.app.ui.validateRunLog
+import com.treinos.app.ui.components.ConfirmationDialog
 import com.treinos.app.ui.components.EmptyState
 import com.treinos.app.ui.components.LoadingState
 import com.treinos.app.ui.components.ScreenTopBar
@@ -506,36 +507,22 @@ private fun RunWorkoutForm(
         }
     }
 
+    // H6-4: mesma confirmação das demais telas destrutivas.
     if (showDiscardConfirm) {
         val haptics = LocalHapticFeedback.current
-        AlertDialog(
-            onDismissRequest = { showDiscardConfirm = false },
-            title = { Text(stringResource(R.string.run_discard_title)) },
-            text = {
-                Text(
-                    stringResource(R.string.run_discard_body)
-                )
+        ConfirmationDialog(
+            visible = true,
+            onDismiss = { showDiscardConfirm = false },
+            onConfirm = {
+                haptics.performHapticFeedback(hapticFeedbackForEvent(HapticEvent.RunDiscarded))
+                showDiscardConfirm = false
+                onLeave()
             },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        haptics.performHapticFeedback(hapticFeedbackForEvent(HapticEvent.RunDiscarded))
-                        showDiscardConfirm = false
-                        onLeave()
-                    },
-                    modifier = Modifier.minimumInteractiveComponentSize(),
-                ) {
-                    Text(stringResource(R.string.run_discard_confirm))
-                }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = { showDiscardConfirm = false },
-                    modifier = Modifier.minimumInteractiveComponentSize(),
-                ) {
-                    Text(stringResource(R.string.common_continue))
-                }
-            },
+            title = stringResource(R.string.run_discard_title),
+            message = stringResource(R.string.run_discard_body),
+            confirmLabel = stringResource(R.string.run_discard_confirm),
+            dismissLabel = stringResource(R.string.common_continue),
+            isDestructive = true,
         )
     }
 }

@@ -53,4 +53,10 @@
     <string name="run_phase_work">Tiro</string>
     <string name="run_phase_recover">Recuperação</string>
     <string name="run_interval_format">%1$s — %2$ds</string>
+    <!-- H6-2/H6-3: fim do descanso e unidade localizada no pulso -->
+    <string name="wear_rest_finished_announcement">Descanso encerrado</string>
+    <string name="unit_kg">kg</string>
+    <string name="unit_reps">reps</string>
+    <string name="run_distance_km_format">%1$s km</string>
+    <string name="run_pace_km_format">%1$s /km</string>
 </resources>

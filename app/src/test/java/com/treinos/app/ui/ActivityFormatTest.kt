@@ -1,11 +1,18 @@
 package com.treinos.app.ui
 
 import java.time.LocalDate
+import java.util.Locale
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Before
 import org.junit.Test
 
 class ActivityFormatTest {
+
+    @Before
+    fun setPtLocale() {
+        appLocale = Locale("pt", "BR")
+    }
 
     @Test
     fun formata_metros() {

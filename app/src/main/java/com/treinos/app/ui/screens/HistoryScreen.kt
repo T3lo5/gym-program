@@ -41,6 +41,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -72,6 +73,7 @@ import com.treinos.app.data.local.WorkoutSessionEntity
 import com.treinos.app.data.media.ExerciseMedia
 import com.treinos.app.ui.TreinosSpacing
 import com.treinos.app.ui.ActivityModality
+import com.treinos.app.ui.appLocale
 import com.treinos.app.ui.components.ConfirmationDialog
 import com.treinos.app.ui.components.EmptyState
 import com.treinos.app.ui.components.ExerciseImage
@@ -141,6 +143,9 @@ fun HistoryScreen(
     onGenerate: () -> Unit = {},
     onUpdateSet: (SetLogEntity, SetInput) -> Unit = { _, _ -> },
     onDeleteSet: (SetLogEntity) -> Unit = {},
+    // H6-5 regra 5: drill-down do streak define o mês de entrada; null preserva
+    // o mês navegado na última visita.
+    requestedMonth: YearMonth? = null,
 ) {
     // H3-29: Loading até o primeiro emit do Room — o empty state ("Nenhum
     // treino registrado") só aparece quando o banco realmente está vazio.
@@ -148,10 +153,18 @@ fun HistoryScreen(
         LoadingState(modifier = Modifier.fillMaxSize())
         return
     }
+    // H6-5: mês/filtro/dia sobrevivem à rotação (LocalDate e YearMonth são Serializable).
     val today = remember { LocalDate.now() }
-    var month by remember { mutableStateOf(YearMonth.from(today)) }
-    var modalityFilter by remember { mutableStateOf<String?>(null) }
-    var selectedDate by remember { mutableStateOf<LocalDate?>(null) }
+    var month by rememberSaveable { mutableStateOf(requestedMonth ?: YearMonth.from(today)) }
+    var modalityFilter by rememberSaveable { mutableStateOf<String?>(null) }
+    var selectedDate by rememberSaveable { mutableStateOf<LocalDate?>(null) }
+
+    LaunchedEffect(requestedMonth) {
+        if (requestedMonth != null) {
+            month = requestedMonth
+            selectedDate = null
+        }
+    }
 
     val modalities = sessions.map { it.session.modality }.distinct()
     val modalitySessions = if (modalityFilter == null) {
@@ -390,7 +403,7 @@ private fun ExerciseEvolutionSection(
         { value -> formatVolumeKg(value) }
     }
 
-    var expanded by remember { mutableStateOf(false) }
+    var expanded by rememberSaveable { mutableStateOf(false) }
     val selectedExercise = options.firstOrNull { it.exerciseId == selectedId } ?: options.first()
 
     Column(
@@ -488,6 +501,15 @@ private fun ExerciseEvolutionSection(
                 valueLabel = valueLabel,
                 contentDescription = description,
             )
+            // H6-5: a janela desenhada é explícita — nunca parecer que o
+            // gráfico mostra todo o histórico quando ele trunca.
+            if (series.points.size > MAX_DRAWN_POINTS) {
+                Text(
+                    text = stringResource(R.string.chart_truncated_format, MAX_DRAWN_POINTS),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
     }
 }
@@ -742,9 +764,21 @@ private fun DayCell(
     val selectedDesc = stringResource(R.string.history_session_selected)
     val inProgressDesc = stringResource(R.string.history_session_in_progress)
     val completedDesc = stringResource(R.string.history_session_done)
-    val dayDescription = date?.let {
-        val label = it.format(DateTimeFormatter.ofPattern("d 'de' MMMM", Locale.forLanguageTag("pt-BR")))
-        if (workoutCount > 0) "$label, $workoutCount treino${if (workoutCount > 1) "s" else ""}" else label
+    // H6-3: rótulo e contagem vêm dos recursos do idioma atual.
+    val dayDescription = date?.let { day ->
+        val pattern = if (appLocale.language.equals("pt", ignoreCase = true)) {
+            "d 'de' MMMM"
+        } else {
+            "MMMM d"
+        }
+        val label = day.format(DateTimeFormatter.ofPattern(pattern, appLocale))
+        if (workoutCount == 1) {
+            stringResource(R.string.history_day_a11y_format_one, label, workoutCount)
+        } else if (workoutCount > 0) {
+            stringResource(R.string.history_day_a11y_format, label, workoutCount)
+        } else {
+            stringResource(R.string.history_day_a11y_none_format, label)
+        }
     }
     Column(
         modifier = modifier

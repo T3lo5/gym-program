@@ -1,5 +1,6 @@
 package com.treinos.app.ui
 
+import com.treinos.app.ui.appLocale
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
@@ -59,6 +60,7 @@ class HistoryScreenTest {
         val conf = context.resources.configuration
         conf.setLocale(Locale("pt", "BR"))
         context.resources.updateConfiguration(conf, context.resources.displayMetrics)
+        appLocale = Locale("pt", "BR")
     }
 
     private val today = LocalDate.now()

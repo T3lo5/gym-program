@@ -163,6 +163,28 @@ class GamificationEngineTest {
     }
 
     @Test
+    fun unlocked_at_deriva_do_momento_real_de_cada_badge() {
+        val older = millis(today.minusDays(2))
+        val middle = millis(today.minusDays(1))
+        val newest = millis(today)
+        val sessions = listOf(
+            session(id = 1, startedAt = older, modality = "strength"),
+            session(id = 2, startedAt = middle, modality = "run"),
+            session(id = 3, startedAt = newest, modality = "mobility"),
+        )
+        val streak = buildStreak(completedDates(sessions, today), today)
+        val state = computeGamificationState(sessions, streak, today)
+
+        // Primeiro treino = 1ª sessão; streak de 3 = o dia que fechou a sequência;
+        // maratonista = a 1ª sessão da última modalidade a entrar.
+        assertEquals(older, state.badges.first { it.id == "primeiro_treino" }.unlockedAt)
+        assertEquals(older, state.badges.first { it.id == "estreia_de_streak" }.unlockedAt)
+        assertEquals(newest, state.badges.first { it.id == "maratonista_modalidade" }.unlockedAt)
+        // A 2ª sessão NÃO é a data do badge de 1º treino (bug da aproximação).
+        assertTrue(state.badges.none { it.unlocked && it.unlockedAt == middle })
+    }
+
+    @Test
     fun badge_so_uma_vez() {
         // Mesmo com muitas sessões, cada badge aparece uma só vez no catálogo.
         val sessions = (1..10).map { i -> session(id = i.toLong(), startedAt = millis(today.minusDays(i.toLong()))) }

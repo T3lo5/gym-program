@@ -216,6 +216,22 @@ class AppPreferences private constructor(
         }
 
     /**
+     * H6-5: rascunho em andamento do formulário "Gerar", serializado como JSON
+     * (`GenerateConfigCodec`). Antecipa a persistência da H3-30: sobrevive à
+     * rotação e à morte do processo, e é limpo no submit bem-sucedido. null =
+     * nenhum rascunho (a tela cai na última config salva ou nos defaults).
+     */
+    var generateDraftJson: String?
+        get() = prefs.getString(KEY_GENERATE_DRAFT_V1, null)
+        set(value) {
+            if (value == null) {
+                prefs.edit().remove(KEY_GENERATE_DRAFT_V1).apply()
+            } else {
+                prefs.edit().putString(KEY_GENERATE_DRAFT_V1, value).apply()
+            }
+        }
+
+    /**
      * Motivo do último fallback local (H3-30), código fechado do contrato
      * (`fallbackReason`). Vazio = o último plano veio da IA.
      */
@@ -383,6 +399,7 @@ class AppPreferences private constructor(
         private const val KEY_WEAR_SET_REVISIONS = "wear_set_revisions"
         private const val MAX_SYNCED_SET_IDS = 500
         private const val KEY_GENERATE_CONFIG_V1 = "generate_config_v1"
+        private const val KEY_GENERATE_DRAFT_V1 = "generate_draft_v1"
         private const val KEY_LAST_FALLBACK_REASON = "last_fallback_reason"
         private const val KEY_PENDING_GENERATION_V1 = "pending_generation_v1"
         private const val KEY_ACTIVITY_DRAFT_V1 = "activity_draft_v1"

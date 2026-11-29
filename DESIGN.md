@@ -487,6 +487,15 @@ Antes de iniciar a implementação, confirmar com o dono:
 
 ---
 
+## Status de implementação
+
+O redesenho visual (H6-7) foi implementado com as fases 1 a 7 acima; o estado
+por item do Horizon 6 — incluindo H6-1 a H6-6 e a gamificação H6-8, com a tela
+de progresso rolável — está registrado em `ROADMAP.md` e nas specs de
+`docs/specs/`. O core local-first/offline, sem conta e sem custo, permanece.
+
+---
+
 ## Lista de decisões que precisam da sua aprovação
 
 1. **Tema escuro como identidade padrão** do app (primeira abertura, splash, marketing), com tema claro como alternativa acessível.

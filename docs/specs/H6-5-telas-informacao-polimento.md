@@ -8,7 +8,7 @@
 | MoSCoW | `S` |
 | Versão alvo | `1.11.0` |
 | Spec aprovada em | `pendente de aprovação` (proposta de 2026-11-18) |
-| Implementação | `pendente` |
+| Implementação | `concluída em 2026-11-29` (validação por `./scripts/verify.sh`) |
 | Depende de | Nada (coordenar Generate com H6-3 se strings mudarem; scroll do pulso independente do H6-2) |
 
 ## Objetivo

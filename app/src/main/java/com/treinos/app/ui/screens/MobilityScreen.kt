@@ -53,6 +53,7 @@ import com.treinos.app.ui.MobilityScreenState
 import com.treinos.app.ui.MobilitySessionState
 import com.treinos.app.data.media.ExerciseMedia
 import com.treinos.app.ui.components.AppIcons
+import com.treinos.app.ui.components.ConfirmationDialog
 import com.treinos.app.ui.components.ExerciseImage
 import com.treinos.app.ui.components.ScreenTopBar
 import com.treinos.app.ui.formatDuration
@@ -123,34 +124,23 @@ fun MobilityScreen(
         )
     }
 
+    // H6-4: mesma confirmação das demais telas — o descarte continua explícito.
     if (showDiscardDialog) {
         val haptics = LocalHapticFeedback.current
-        AlertDialog(
-            onDismissRequest = { showDiscardDialog = false },
-            title = { Text(stringResource(R.string.mobility_discard_title)) },
-            text = {
-                Text(
-                    stringResource(R.string.mobility_discard_body)
-                )
+        ConfirmationDialog(
+            visible = true,
+            onDismiss = { showDiscardDialog = false },
+            onConfirm = {
+                haptics.performHapticFeedback(hapticFeedbackForEvent(HapticEvent.MobilityDiscarded))
+                // Volta para a lista de rotinas (como antes), mas só depois
+                // da confirmação — nada é descartado em silêncio.
+                onClearSession()
             },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        haptics.performHapticFeedback(hapticFeedbackForEvent(HapticEvent.MobilityDiscarded))
-                        showDiscardDialog = false
-                        // Volta para a lista de rotinas (como antes), mas só
-                        // depois da confirmação — nada é descartado em silêncio.
-                        onClearSession()
-                    },
-                ) {
-                    Text(stringResource(R.string.mobility_discard_confirm), color = MaterialTheme.colorScheme.error)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showDiscardDialog = false }            ) {
-                Text(stringResource(R.string.common_continue))
-            }
-            },
+            title = stringResource(R.string.mobility_discard_title),
+            message = stringResource(R.string.mobility_discard_body),
+            confirmLabel = stringResource(R.string.mobility_discard_confirm),
+            dismissLabel = stringResource(R.string.common_continue),
+            isDestructive = true,
         )
     }
 }
