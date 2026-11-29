@@ -1908,16 +1908,23 @@ class AppViewModel(
                         plan = plan.toReviewPlanDto(),
                         history = history,
                         exerciseWeights = weights,
+                        language = preferences.language,
                     )
                 )
                 pendingReview = response
                 _reviewChanges.value = response.changes
+                // H7-2: mostra de onde veio a proposta — diagnóstico imediato
+                // quando o backend responde rápido demais (motor antigo/sem IA).
+                val sourceLabel = context.getString(
+                    if (response.source == "ai") R.string.msg_source_ai else R.string.msg_source_local
+                )
                 _reviewMessage.value =
                     if (response.changes.isEmpty()) {
                         context.getString(R.string.msg_review_no_changes)
                     } else {
                         context.getString(
-                            R.string.msg_review_proposed,
+                            R.string.msg_review_proposed_source,
+                            sourceLabel,
                             response.changes.joinToString(" • "),
                         )
                     }

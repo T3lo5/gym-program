@@ -5,6 +5,7 @@ não existem no catálogo, este módulo monta um plano local válido usando os 8
 exercícios do catálogo. Assim o app sempre recebe um treino utilizável.
 """
 
+import copy
 import random
 import re
 from collections import defaultdict
@@ -2012,6 +2013,170 @@ def _order_exercises_by_usage(
     return changed
 
 
+# H7-2: campos que a IA pode ajustar na revisão. Tudo o mais (ID, nome, ordem,
+# categoria, carga-alvo do usuário, notas) permanece intacto — a revisão parte
+# do plano já validado, nunca de uma ficha em branco.
+REVIEW_ADJUSTABLE_FIELDS = (
+    "sets",
+    "targetReps",
+    "targetRpe",
+    "restSeconds",
+    "targetDurationSeconds",
+    "targetDistanceMeters",
+)
+
+
+def _review_exercise_label(exercise: Dict[str, Any]) -> str:
+    name = str(exercise.get("exerciseName") or "").strip()
+    return name or str(exercise.get("exerciseId") or "exercício")
+
+
+def _review_apply_field(
+    exercise: Dict[str, Any],
+    field: str,
+    value: Any,
+) -> tuple:
+    """Aplica um campo permitido com validação de range. Devolve `(ok, texto)`.
+
+    O texto é gerado no backend a partir do valor real aplicado — a IA nunca
+    controla o que aparece na lista `changes` do app.
+    """
+    if field not in REVIEW_ADJUSTABLE_FIELDS or value is None:
+        return False, ""
+    metric = str(exercise.get("metricType", "reps_weight"))
+
+    if field == "sets":
+        if metric != "reps_weight" or isinstance(value, bool):
+            return False, ""
+        if isinstance(value, float) and value.is_integer():
+            value = int(value)
+        if not isinstance(value, int) or not 1 <= value <= 20:
+            return False, ""
+        old = int(exercise.get("sets", 3))
+        if old == value:
+            return False, ""
+        exercise["sets"] = value
+        return True, f"{old} → {value} séries"
+
+    if field == "targetReps":
+        if metric != "reps_weight":
+            return False, ""
+        text = str(value).strip()
+        if not text or len(text) > 40:
+            return False, ""
+        old = str(exercise.get("targetReps", ""))
+        if old == text:
+            return False, ""
+        exercise["targetReps"] = text
+        return True, f"reps {old or '—'} → {text}"
+
+    if field == "targetRpe":
+        if metric != "reps_weight" or isinstance(value, bool):
+            return False, ""
+        try:
+            number = round(float(value), 1)
+        except (TypeError, ValueError):
+            return False, ""
+        if not 5.0 <= number <= 10.0:
+            return False, ""
+        old = exercise.get("targetRpe")
+        if old is not None and float(old) == number:
+            return False, ""
+        exercise["targetRpe"] = number
+        return True, f"RPE {old or '—'} → {number}"
+
+    if field == "restSeconds":
+        if isinstance(value, bool):
+            return False, ""
+        if isinstance(value, float) and value.is_integer():
+            value = int(value)
+        if not isinstance(value, int) or not 0 <= value <= 300:
+            return False, ""
+        old = int(exercise.get("restSeconds", 90))
+        if old == value:
+            return False, ""
+        exercise["restSeconds"] = value
+        return True, f"descanso {old}s → {value}s"
+
+    if field == "targetDurationSeconds":
+        if metric != "duration" or isinstance(value, bool):
+            return False, ""
+        if isinstance(value, float) and value.is_integer():
+            value = int(value)
+        if not isinstance(value, int) or not 60 <= value <= 7200:
+            return False, ""
+        old = exercise.get("targetDurationSeconds")
+        if old is not None and int(old) == value:
+            return False, ""
+        exercise["targetDurationSeconds"] = value
+        return True, f"duração {old or '—'}s → {value}s"
+
+    if field == "targetDistanceMeters":
+        if metric != "distance_duration" or isinstance(value, bool):
+            return False, ""
+        try:
+            number = float(value)
+        except (TypeError, ValueError):
+            return False, ""
+        if not 100.0 <= number <= 100000.0:
+            return False, ""
+        old = exercise.get("targetDistanceMeters")
+        if old is not None and float(old) == number:
+            return False, ""
+        exercise["targetDistanceMeters"] = number
+        return True, (
+            f"distância {old or '—'}m → {number:g}m"
+        )
+
+    return False, ""
+
+
+def apply_review_adjustments(
+    plan: Dict[str, Any],
+    adjustments: Optional[List[Dict[str, Any]]],
+) -> List[str]:
+    """Aplica ajustes da IA sobre o plano existente e devolve os textos das mudanças.
+
+    Mutação in-place. IDs desconhecidos, campos fora da whitelist e valores
+    fora de range são ignorados. Nenhum exercício é adicionado ou removido,
+    nenhum dia é reordenado — é o plano validado pelo usuário com ajustes.
+    """
+    if not isinstance(adjustments, list):
+        return []
+    index: Dict[str, List[tuple]] = {}
+    for day in plan.get("days") or []:
+        for exercise in day.get("exercises") or []:
+            key = str(exercise.get("exerciseId") or "").strip()
+            if key:
+                index.setdefault(key, []).append((day, exercise))
+
+    changes: List[str] = []
+    for item in adjustments[:12]:
+        if not isinstance(item, dict):
+            continue
+        exercise_id = str(item.get("exerciseId") or "").strip()
+        candidates = index.get(exercise_id) or []
+        if not candidates:
+            continue
+        day, exercise = candidates[0]
+        day_order = item.get("dayOrder")
+        if day_order is not None:
+            for candidate_day, candidate_exercise in candidates:
+                if str(candidate_day.get("dayOrder")) == str(day_order):
+                    day, exercise = candidate_day, candidate_exercise
+                    break
+        day_name = str(day.get("name") or f"Treino {day.get('dayOrder', 0) + 1}")
+        for field in REVIEW_ADJUSTABLE_FIELDS:
+            if field not in item:
+                continue
+            applied, text = _review_apply_field(exercise, field, item[field])
+            if applied:
+                line = f"{day_name} • {_review_exercise_label(exercise)}: {text}"
+                if line not in changes and len(changes) < 8:
+                    changes.append(line)
+    return changes
+
+
 def review_plan(
     plan: Dict[str, Any],
     history: Optional[Dict[str, Any]] = None,
@@ -2047,6 +2212,7 @@ def review_plan(
         )
 
     stats = _session_stats(sessions)
+    completed = sum(1 for session in sessions if session.get("completed"))
 
     # Regra: adesão baixa → não aumentar volume; reduzir 20% das séries.
     if adherence < 0.60:
@@ -2078,6 +2244,30 @@ def review_plan(
                     changed = True
         if changed:
             changes.append("Deload: redução de séries por RPE médio acima de 8,5.")
+
+    # H7-2: evolução real com folga → progressão de volume. Sem isto, uma
+    # revisão antecipada com adesão alta e RPE confortável devolvia `changes`
+    # vazio e o app dizia "sem mudanças" mesmo com sessões concluídas.
+    elif completed > 0 and (stats["avgRpe"] is None or stats["avgRpe"] < 8.0) and not stats["pain"]:
+        changed = False
+        for day in plan.get("days", []):
+            for exercise in day.get("exercises", []):
+                if exercise.get("metricType", "reps_weight") != "reps_weight":
+                    continue
+                current_sets = int(exercise.get("sets", 3))
+                new_sets = min(6, current_sets + 1)
+                if new_sets != current_sets:
+                    exercise["sets"] = new_sets
+                    changed = True
+        if changed:
+            signal = (
+                f"RPE médio {stats['avgRpe']:.1f}"
+                if stats["avgRpe"] is not None
+                else f"{completed} sessão(ões) concluída(s)"
+            )
+            changes.append(
+                f"Volume +1 série por exercício: adesão {adherence:.0%}, {signal}."
+            )
 
     # Regra: dor/limitação nas notas → não aumentar volume; sugerir mobilidade.
     if stats["pain"]:

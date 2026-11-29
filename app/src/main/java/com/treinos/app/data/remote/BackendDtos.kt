@@ -111,6 +111,8 @@ data class HealthResponse(
     val timestamp: String = "",
     val model: String = "",
     val catalogSize: Int = 0,
+    /** H7-2: versão do motor de revisão no backend; 0 em backend antigo. */
+    val reviewEngine: Int = 0,
 )
 
 @Serializable
@@ -485,6 +487,8 @@ data class ReviewPlanRequest(
     // H6-6: mesmo sinal da geração, agora também na revisão — o prompt
     // reequilibra exercícios com base no que o usuário realmente treinou.
     val exerciseWeights: Map<String, Int> = emptyMap(),
+    // H7-2: idioma da proposta da IA. Null ⇒ backend usa pt (back-compat).
+    val language: String? = null,
 )
 
 @Serializable

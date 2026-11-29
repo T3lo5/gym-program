@@ -409,6 +409,7 @@ precedente H3-7/H3-45).
 | Corrida GPS/FC (H4-17) ✅ | CSV, medidas, Health Connect e programas (H4-7..H4-10) ✅ | Widget/tile, edição no pulso, standalone (H4-14..H4-16) ✅ | |
 | Sync incremental e jobs duráveis (H5-1, H5-2) ✅ | Deploy sob demanda e diagnóstico (H5-3, H5-4) ✅ | Sync multi-dispositivo e wear conflitos (H5-5, H5-6) ✅ | |
 | Polimento P0/P1 e revisão antecipada (H6-1, H6-2, H6-6) ✅ | i18n/TalkBack e consistência (H6-3, H6-4) ✅ | Telas de informação, redesenho e gamificação (H6-5, H6-7, H6-8) ✅ | |
+| Observabilidade local e revisão com IA (H7-1, H7-2) ✅ | | | |
 
 ---
 
@@ -423,8 +424,9 @@ Concluído:  H1-1..H1-7 (core, fundação de dados, restauração/backup) + H2-1
             Health Connect, programas, widget, standalone e GPS/FC) +
             H5-1..H5-6 (sync incremental, jobs duráveis, deploy sob demanda,
             diagnóstico e multi-dispositivo) +
-            H6-1..H6-8 (polimento UX/UI, redesenho e gamificação)
-Agora:      nada pendente nas filas H1..H6 — ver §9 para o próximo passo
+            H6-1..H6-8 (polimento UX/UI, redesenho e gamificação) +
+            H7-1..H7-2 (observabilidade local da geração e revisão antecipada com IA)
+Agora:      nada pendente nas filas H1..H7 — ver §9 para o próximo passo
 Fora:       H3-4 (backend na nuvem) — decisão do dono: sem hospedagem obrigatória
 Won't now:  H3-9 (backup automático) e complicações/watchface no relógio
 ```
@@ -477,12 +479,13 @@ os testes instrumentados compilam no gate e rodam fora dele com
 
 ## 9. Próximo passo imediato (atualizado em 2026-11-29)
 
-**Fila zerada.** Horizons 1..6 estão concluídos e listados em §4.1:
+**Fila zerada.** Horizons 1..7 estão concluídos e listados em §4.1:
 H1-1..H1-7 (core, dados, restauração/backup), H2-1..H2-7 (Wear, LAN, histórico,
 híbrido, mobilidade), H3-1..H3-59 (qualidade, IA, progressão, i18n,
 distribuição, relógio e loop de treino), H4-1..H4-18 (paridade de mercado, GPS
-e corrida), H5-1..H5-6 (sync incremental, jobs duráveis e diagnóstico) e
-H6-1..H6-8 (polimento UX/UI, redesenho e gamificação).
+e corrida), H5-1..H5-6 (sync incremental, jobs duráveis e diagnóstico),
+H6-1..H6-8 (polimento UX/UI, redesenho e gamificação) e H7-1..H7-2
+(observabilidade local da geração e revisão antecipada com IA).
 
 **O que não é próximo passo:** hospedar backend. Em 2026-11-29 o dono decidiu
 que **H3-4 (backend na nuvem com token) fica fora do roadmap** — expor o app a
@@ -494,14 +497,14 @@ dados locais para nuvem nem de exigir conexão para o core.
 
 **Numeração única:** `scripts/version.sh` é a fonte única de `versionCode`
 (minutos desde 2020-01-01) e `versionName` (`version.properties`, hoje
-`1.17.0`), usada pelo CI e pelo build local.
+`1.18.0`), usada pelo CI e pelo build local.
 
 **Direção dos próximos horizontes — dentro do eixo local-first:**
 
 | Ordem | Frente | O que é | Gate de entrada |
 |---|---|---|---|
 | 1 | Validação em campo | Smoke real dos fluxos que o gate JVM não cobre: SAF com Drive/OneDrive/Dropbox (H3-8), GPS/FC reais (H4-17), Health Connect com dados reais (H4-9), standalone sem celular (H4-16), migração 1→10 com banco carregado, descanso em Doze com notificação (H3-26/H3-58) | Checklist em `docs/MANUAL.md`; cada falha vira `fix:` com teste |
-| 2 | ~~Observabilidade local da geração~~ | **Entregue como H7-1**: taxa de fallback e latência (p50/p90) dos últimos 30 dias, calculadas no aparelho; sem rede, sem ID e sem prompt, mantendo custo R$ 0 | [H7-1](docs/specs/H7-1-observabilidade-local-geracao.md) — aprovada e concluída em 2026-11-29 |
+| 2 | ~~Observabilidade local da geração~~ e ~~revisão antecipada com IA~~ | **Entregues como H7-1/H7-2**: taxa de fallback e latência (p50/p90) dos últimos 30 dias calculadas no aparelho, e revisão antecipada sobre o plano validado com IA + fallback determinístico; sem rede obrigatória, sem ID e sem prompt fora da revisão, mantendo custo R$ 0 | [H7-1](docs/specs/H7-1-observabilidade-local-geracao.md) e [H7-2](docs/specs/H7-2-revisao-antecipada-com-ia.md) — aprovadas e concluídas em 2026-11-29 |
 | 3 | H3-9 — backup automático | Só se a validação em campo mostrar que o export manual não basta | Revisar spec existente e aprovar; nunca importar automaticamente |
 
 Nenhum item entra em implementação sem spec aprovada e sem gate verde
@@ -588,6 +591,9 @@ Nenhum item entra em implementação sem spec aprovada e sem gate verde
 - [H3-58 — Notificação do fim do descanso em segundo plano](docs/specs/H3-58-notificacao-descanso-background.md) — concluída (2026-11-14) (`RestNotifier` com canal `rest_timer` e política pura testada; `POST_NOTIFICATIONS` pedida quando um descanso começa; notificação posta ao ir para background, vira "concluído" ao zerar e cancela ao voltar/pular/pausar; ação "Pular descanso" reusa o fluxo da tela)
 - [H3-59 — Wear: i18n completa e TalkBack](docs/specs/H3-59-wear-i18n-talkback.md) — concluída (2026-11-14) (`values-en` no relógio com paridade PT/EN coberta por `WearStringParityTest`; literais de `WorkoutWearActivity` movidos para recursos com placeholders posicionais; `contentDescription` nos botões e nos estados de conexão e descanso)
 - [H7-1 — Observabilidade local da geração](docs/specs/H7-1-observabilidade-local-geracao.md) — concluída (2026-11-29; janela de 30 dias/teto de 200 eventos em prefs, p50/p90 e taxa de fallback exibidos em Ajustes; sem rede, ID ou prompt)
+- [H7-2 — Revisão antecipada com IA sobre o plano validado](docs/specs/H7-2-revisao-antecipada-com-ia.md) — concluída (2026-11-29; `POST /v1/review-plan` passa a usar IA sobre o plano já validado com fallback determinístico, progressão `+1 série` quando há sessão concluída e folga, whitelist de campos ajustáveis e `reviewEngine=2` no `/health`; sem plano novo, sem migration e sem mexer no prazo fora do aceite)
+
+**Patch 1.18.0 (2026-11-29):** `version.properties` sobe para `1.18.0` — fecha H7-1 (observabilidade local da geração) e H7-2 (revisão antecipada com IA). O motor de revisão antigo devolvia `changes: []` para o caso de uso normal e o container Docker servia código stale por causa do bind mount de `./back/app`: a correção exige `docker compose restart treinos-backend` (ou `up -d --build`) e conferência de `"reviewEngine": 2` em `/health`.
 
 **Horizon 4 — versão 1.5.0 (H4-1..H4-17):** specs criadas em 2026-11-14;
 **H4-1..H4-16 concluídas em 2026-11-15/16** e **H4-17 concluída em

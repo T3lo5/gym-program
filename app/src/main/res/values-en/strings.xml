@@ -699,6 +699,8 @@
     <string name="msg_no_plan_to_review">No active plan to review.</string>
     <string name="msg_review_no_changes">No changes proposed. The plan stays as is.</string>
     <string name="msg_review_proposed">Review proposed: %1$s. Confirm to apply.</string>
+    <!-- H7-2: review origin shown with the changes -->
+    <string name="msg_review_proposed_source">Review %1$s proposed: %2$s. Confirm to apply.</string>
     <string name="msg_restore_invalid_id">Enter a valid device ID.</string>
     <string name="msg_restore_empty">No data found for device %1$s; your local data and current ID were kept.</string>
     <string name="msg_restore_success">Restored: %1$d plan(s) and %2$d session(s) from device %3$s. This device\'s ID was updated.</string>

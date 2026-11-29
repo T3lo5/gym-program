@@ -704,6 +704,8 @@
     <string name="msg_no_plan_to_review">Nenhum plano ativo para revisar.</string>
     <string name="msg_review_no_changes">Sem mudanças propostas. O plano permanece como está.</string>
     <string name="msg_review_proposed">Revisão proposta: %1$s. Confirme para aplicar.</string>
+    <!-- H7-2: origem da proposta aparece junto das mudanças -->
+    <string name="msg_review_proposed_source">Revisão %1$s proposta: %2$s. Confirme para aplicar.</string>
     <string name="msg_restore_invalid_id">Informe um ID de aparelho válido.</string>
     <string name="msg_restore_empty">Nenhum dado encontrado para o dispositivo %1$s; seus dados locais e o ID atual foram mantidos.</string>
     <string name="msg_restore_success">Restaurado: %1$d plano(s) e %2$d sessão(ões) do aparelho %3$s. O ID deste aparelho foi atualizado.</string>

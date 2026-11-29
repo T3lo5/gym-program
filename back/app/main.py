@@ -1,4 +1,5 @@
 import asyncio
+import copy
 import json
 import os
 import random
@@ -30,6 +31,7 @@ from .auth import is_authorized, validate_public_deploy
 from .diagnostics import build_diagnostics
 from .plan_builder import (
     MUSCLE_ALIASES,
+    apply_review_adjustments,
     build_local_plan,
     build_hybrid_plan,
     build_strength_session,
@@ -69,6 +71,12 @@ MDNS_ENABLED = os.getenv("MDNS_ENABLED", "true").strip().lower() not in {"0", "f
 API_TOKEN = os.getenv("API_TOKEN")
 PUBLIC_BASE_URL = os.getenv("PUBLIC_BASE_URL")
 INSTANCE_MODE = os.getenv("INSTANCE_MODE", "local").strip().lower()
+
+# H7-2: marcador do motor de revisão. Aparece em `/health` para provar que o
+# container está servindo o código novo (um container velho, sem restart,
+# continua com o motor determinístico antigo e responde revisão vazia).
+REVIEW_ENGINE_VERSION = 2
+print(f"[review] engine={REVIEW_ENGINE_VERSION}")
 
 # T7 experiment flag: usar shortlist com IDs + schema rígido
 # Valores: "0"/"false"/"no" = desligado (padrão), "1"/"true"/"yes" = ligado
@@ -635,6 +643,8 @@ class GenerateReviewRequest(BaseModel):
     # H6-6: aditivo e opcional — mesma semântica da geração (H3-42). App antigo
     # não envia; request sem pesos mantém o comportamento atual.
     exerciseWeights: Optional[Dict[str, int]] = None
+    # H7-2: idioma dos textos propostos pela IA. Ausente ⇒ pt (retrocompatível).
+    language: Optional[str] = None
 
 
 class GenerateReviewResponse(BaseModel):
@@ -820,6 +830,7 @@ async def health():
         "timestamp": datetime.utcnow().isoformat() + "Z",
         "model": MODEL_ID,
         "catalogSize": len(EXERCISE_CATALOG),
+        "reviewEngine": REVIEW_ENGINE_VERSION,
     }
 
 
@@ -1738,19 +1749,222 @@ async def _generate_plan_response(request: GenerateRequest) -> GenerateResponse:
     )
 
 
+# ----- Revisão antecipada com IA (H7-2) -----
+
+REVIEW_AI_SYSTEM_PROMPT = """Você é um treinador que revisa UM plano de treino já
+aprovado pelo aluno, usando o histórico real das últimas semanas.
+
+Você NÃO cria um plano novo. Você devolve APENAS um objeto JSON com:
+{
+  "adjustments": [
+    {"exerciseId": "id_existente", "dayOrder": 0, "sets": 4,
+     "targetReps": "8-10", "targetRpe": 8.0, "restSeconds": 90,
+     "targetDurationSeconds": 600, "targetDistanceMeters": 5000}
+  ]
+}
+
+REGRAS OBRIGATÓRIAS:
+1. Use SOMENTE exerciseId que aparece no plano atual. Nunca invente ID, nome,
+   exercício, dia ou ordem nova. Nunca remova nada.
+2. Só ajuste os campos permitidos: sets (1-20), targetReps (texto curto),
+   targetRpe (5-10), restSeconds (0-300), targetDurationSeconds (60-7200),
+   targetDistanceMeters (100-100000). Outros campos são ignorados.
+3. Respeite a modalidade: sets/targetReps/targetRpe são só de musculação;
+   targetDurationSeconds é só de mobilidade; targetDistanceMeters é só de corrida.
+4. Evidência manda: adesão baixa ⇒ reduzir volume; RPE alto ⇒ deload; RPE
+   confortável com sessões concluídas ⇒ progressão pequena (no máximo +1 série
+   por exercício). Dor informada ⇒ não aumentar volume.
+5. Se o histórico não justificar nenhum ajuste, devolva {"adjustments": []}.
+6. Não escreva texto explicativo fora do JSON. O backend gera os textos das
+   mudanças a partir dos valores que você ajustar.
+"""
+
+REVIEW_AI_TIMEOUT_DEFAULT_SECONDS = 45.0
+
+
+def build_review_ai_payload(
+    plan: Dict[str, Any],
+    history: Dict[str, Any],
+    exercise_weights: Optional[Dict[str, int]],
+    language: Optional[str],
+) -> Dict[str, Any]:
+    """Reduz plano e histórico ao necessário para o prompt da revisão.
+
+    Sem `deviceId`, sem endereço, sem token e sem prompt de geração antigo.
+    """
+    days = []
+    for day in plan.get("days") or []:
+        exercises = []
+        for ex in day.get("exercises") or []:
+            exercises.append({
+                key: ex.get(key)
+                for key in (
+                    "exerciseId",
+                    "exerciseName",
+                    "metricType",
+                    "sets",
+                    "targetReps",
+                    "targetRpe",
+                    "restSeconds",
+                    "targetDurationSeconds",
+                    "targetDistanceMeters",
+                )
+                if key in ex
+            })
+        days.append({
+            "name": day.get("name", ""),
+            "dayOrder": day.get("dayOrder", 0),
+            "modality": day.get("modality", "strength"),
+            "exercises": exercises,
+        })
+
+    sessions = history.get("sessions") or []
+    rpes = [
+        float(s["rpe"])
+        for s in sessions
+        if s.get("rpe") is not None
+    ]
+    modalities: Dict[str, int] = {}
+    for session in sessions:
+        key = str(session.get("modality", "unknown"))
+        modalities[key] = modalities.get(key, 0) + 1
+
+    return {
+        "language": "pt" if (language or "pt").startswith("pt") else "en",
+        "plano_atual": {
+            "name": plan.get("name", ""),
+            "goal": plan.get("goal", ""),
+            "daysPerWeek": plan.get("daysPerWeek", len(days)),
+            "days": days,
+        },
+        "historico": {
+            "weeks": int(history.get("weeks", 0)),
+            "adherence": float(history.get("adherence", 1.0)),
+            "sessions": len(sessions),
+            "completed": sum(1 for s in sessions if s.get("completed")),
+            "avgRpe": round(sum(rpes) / len(rpes), 1) if rpes else None,
+            "modalities": modalities,
+        },
+        "pesos_de_uso": exercise_weights or {},
+    }
+
+
+async def _review_with_ai(
+    plan: Dict[str, Any],
+    history: Dict[str, Any],
+    exercise_weights: Optional[Dict[str, int]],
+    language: Optional[str],
+    base: Dict[str, Any],
+) -> Optional[Dict[str, Any]]:
+    """Pede ajustes à IA e devolve o plano revisado, ou `None` para o fallback.
+
+    `base` é o resultado determinístico: já contém reordenação por uso e as
+    regras de adesão/RPE. A IA só acrescenta ajustes permitidos sobre ele.
+    """
+    if not SENSENOVA_API_KEY:
+        print(fallback_log_line("no_api_key", "revisão sem chave da IA"))
+        return None
+    if int(history.get("weeks", 0)) <= 0 or not (history.get("sessions") or []):
+        return None
+
+    timeout = httpx.Timeout(
+        connect=5.0,
+        read=_ai_timeout("REVIEW_AI_TIMEOUT_SECONDS", REVIEW_AI_TIMEOUT_DEFAULT_SECONDS),
+        write=10.0,
+        pool=5.0,
+    )
+    payload = build_review_ai_payload(plan, history, exercise_weights, language)
+    try:
+        async with httpx.AsyncClient(timeout=timeout) as client:
+            response = await client.post(
+                f"{SENSENOVA_BASE_URL}/chat/completions",
+                headers={
+                    "Authorization": f"Bearer {SENSENOVA_API_KEY}",
+                    "Content-Type": "application/json",
+                },
+                json={
+                    "model": MODEL_ID,
+                    "messages": [
+                        {"role": "system", "content": REVIEW_AI_SYSTEM_PROMPT},
+                        {
+                            "role": "user",
+                            "content": json.dumps(payload, ensure_ascii=False),
+                        },
+                    ],
+                    "response_format": {"type": "json_object"},
+                    "max_tokens": 2048,
+                    "temperature": 0.2,
+                    "reasoning": {"effort": "none"},
+                },
+            )
+        if response.status_code != 200:
+            print(
+                fallback_log_line(
+                    "http_error",
+                    f"revisão: API {response.status_code} - {response.text[:200]}",
+                )
+            )
+            return None
+        content = response.json()["choices"][0]["message"]["content"]
+        if not content or not content.strip():
+            raise AiFailure("json_parse", "resposta vazia na revisão")
+        decoded = json.loads(_extract_first_json_object(content))
+    except AiFailure as exc:
+        print(fallback_log_line(exc.reason, exc.detail))
+        return None
+    except httpx.TimeoutException as exc:
+        print(fallback_log_line("timeout", f"revisão: {exc}"))
+        return None
+    except httpx.HTTPError as exc:
+        print(fallback_log_line("timeout", f"revisão: erro de rede {exc}"))
+        return None
+    except Exception as exc:
+        print(fallback_log_line("unknown", f"revisão: {type(exc).__name__}: {exc}"))
+        return None
+
+    if not isinstance(decoded, dict):
+        return None
+    working = copy.deepcopy(base["workout"])
+    changes = apply_review_adjustments(working, decoded.get("adjustments") or [])
+    if not changes:
+        return None
+    # Se a IA mexeu em séries, o texto determinístico de volume ficaria
+    # desatualizado (ex.: "+1 série" quando o final foi +2).
+    ai_touched_sets = any("séries" in line for line in changes)
+    base_changes = [
+        line
+        for line in (base.get("changes") or [])
+        if not (ai_touched_sets and line.startswith(("Volume", "Deload")))
+        and line not in changes
+    ]
+    print(f"[review] source=ai adjustments={len(changes)}")
+    return {
+        "workout": working,
+        "changes": (changes + base_changes)[:8],
+        "source": "ai",
+    }
+
+
 @app.post("/v1/review-plan", response_model=GenerateReviewResponse)
 async def review_plan_endpoint(request: GenerateReviewRequest):
     """Propõe ajustes ao plano com base no histórico real.
 
-    O app mostra as `changes` e só salva se o usuário confirmar. Todas as
-    regras são determinísticas (fallback local); a IA não altera o plano sem
-    confirmação.
+    Regras determinísticas rodam sempre; com chave da IA e histórico, a IA
+    acrescenta ajustes ao mesmo plano. Nada é salvo no backend e nada muda no
+    aparelho sem aceite explícito no app.
     """
-    result = review_plan(
-        request.plan,
+    base = review_plan(
+        copy.deepcopy(request.plan),
         request.history or {},
         exercise_weights=request.exerciseWeights,
     )
+    result = await _review_with_ai(
+        copy.deepcopy(request.plan),
+        request.history or {},
+        request.exerciseWeights,
+        request.language,
+        base,
+    ) or base
     return GenerateReviewResponse(
         workout=WorkoutPlanDTO(**result["workout"]),
         changes=result.get("changes", []),

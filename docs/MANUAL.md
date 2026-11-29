@@ -1,6 +1,6 @@
 # Manual de Utilização — Treinos App
 
-**Versão do manual:** 1.4 — 29/11/2026<br>
+**Versão do manual:** 1.5 — 29/11/2026<br>
 **Público:** qualquer pessoa que queira instalar o app ou rodar o backend localmente.
 
 Este manual explica, passo a passo:
@@ -37,6 +37,7 @@ já funciona nesta versão:
 | Módulo Wear OS | ✅ Core fechado: estado, descanso, edição de carga, standalone e corrida (H2-2, H3-17..H3-20, H4-14..H4-18), APK separado `wear.apk` |
 | Histórico, gráficos, medidas e gamificação | ✅ Funcionam só com os dados do aparelho (H4-1..H4-3, H4-8, H6-8) |
 | Observabilidade da geração em Ajustes | ✅ Taxa de fallback e latência p50/p90 dos últimos 30 dias, calculadas no aparelho — sem rede, ID ou prompt (H7-1) |
+| Revisão antecipada do plano com IA | ✅ **Revisar agora** propõe ajustes reais sobre o plano já salvo, com IA ou fallback local; aceite e descarte são explícitos (H7-2) |
 
 > **Resumo:** o app funciona **sem backend, sem conta e sem internet**. Cria
 > treinos (inclusive pelos 4 programas prontos, 100% locais), executa o treino,
@@ -380,6 +381,35 @@ semanas**, que empurra a data salva sem nunca antecipá-la. Quando o plano entra
 na semana 6 do ciclo e você já concluiu pelo menos 8 treinos, aparece o aviso
 **Ciclo do plano**, sugerindo reduzir 1 série por exercício; **Entendi** só
 esconde o aviso nesta sessão de uso.
+
+#### 3.3.1.1 Revisar agora — revisão antecipada com IA (H7-2)
+
+Você pode pedir revisão **antes** da data marcada. Na Home, toque em **Revisar
+agora**. O app envia o plano atual e o histórico já registrado ao backend; nada
+é lido de outros aparelhos e nenhum dado local sai sem esse toque.
+
+O backend usa a IA quando a chave está configurada e, se ela falhar, demorar ou
+devolver um ajuste fora da whitelist, aplica as regras locais. O diálogo mostra
+a origem da proposta — **Revisão com IA proposta** ou **Revisão local proposta**
+— e lista as mudanças concretas, por exemplo `Supino reto: Volume +1 série`.
+
+A revisão **nunca** cria plano novo, adiciona ou remove exercício, troca a ordem,
+muda carga-alvo, notas, nome ou ID, e **não antecipa nem atrasa** a próxima data
+de revisão. Séries, repetições, RPE, descanso e duração/distância são os únicos
+campos ajustáveis, sempre dentro de limites definidos no backend. O texto das
+mudanças é gerado a partir do diff real entre o plano enviado e o devolvido.
+
+Aceitar aplica a proposta ao plano salvo no aparelho. **Descartar** mantém o
+plano e o prazo exatamente como estavam. Sem backend, sem chave ou sem rede, a
+revisão local continua funcionando; a revisão com IA é sob demanda, como a
+geração.
+
+> **Backend em Docker:** se você atualizou o código e o app ainda responde
+> "sem mudanças" em milissegundos, o container está servindo o motor antigo.
+> Rode `docker compose restart treinos-backend` (ou `docker compose up -d
+> --build treinos-backend`) e confirme `"reviewEngine": 2` em
+> `curl http://localhost:3000/health`. O log de startup deve mostrar
+> `[review] engine=2`.
 
 > **Importante:** gerar um treino novo substitui o plano ativo no aparelho.
 > O plano anterior continua no banco local e será enviado na próxima
@@ -729,6 +759,7 @@ O backend é uma API feita em **FastAPI** (Python). Ele:
 | GET | `/v1/catalog` | Baixar o catálogo completo (876 exercícios) |
 | GET | `/v1/catalog/summary` | Resumo do catálogo |
 | POST | `/v1/generate-workout` | Gerar um treino sob demanda (IA ou fallback local) |
+| POST | `/v1/review-plan` | Revisar o plano enviado pelo app (IA ou fallback local) |
 | POST | `/v1/sync` | Receber o snapshot manual enviado pelo app |
 | GET | `/v1/sync/download?deviceId=...` | Baixar o snapshot para restaurar no app |
 | GET | `/v1/sync/status?deviceId=...` | Contar planos, treinos e séries sincronizados |
@@ -874,9 +905,15 @@ Resposta esperada:
   "status": "healthy",
   "timestamp": "2026-11-02T17:50:57.026999Z",
   "model": "sensenova-6.8-flash-lite",
-  "catalogSize": 876
+  "catalogSize": 876,
+  "reviewEngine": 2
 }
 ```
+
+O campo `reviewEngine` identifica o motor de revisão: `2` é a versão com IA e
+fallback determinístico (H7-2). Se ele estiver ausente ou `0`, o container ainda
+está servindo o código antigo — reinicie com `docker compose restart
+treinos-backend`.
 
 No Windows PowerShell, se `curl` não estiver disponível:
 
@@ -913,6 +950,10 @@ docker compose down
 # Atualizar o código e reconstruir
 git pull
 docker compose up -d --build
+
+# Reiniciar só o backend após trocar back/app (bind mount não recarrega sozinho)
+docker compose restart treinos-backend
+curl http://localhost:3000/health    # conferir "reviewEngine": 2
 
 # Ver o status
 docker compose ps
