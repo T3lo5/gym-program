@@ -358,19 +358,7 @@ Card(
 
 ---
 
-## 19. Aprovações necessárias
-
-Antes de iniciar a implementação, confirmar com o dono:
-
-1. **Tema escuro como identidade padrão** (não apenas values-night).
-2. **Paleta de cores proposta** (verde `#00C853`/`#00E676`, energia laranja `#FFFF6F00`/`#FFFF9F00`, acentos por modalidade).
-3. **Dynamic color desligado por default** (toggle em Ajustes).
-4. **Nomes dos tokens** e valores concretos (cores, espaçamento, tipografia).
-5. **Escopo da Fase 1 do plano de implementação** (fundação visual + tokens).
-
----
-
-## 5. PLANO DE IMPLEMENTAÇÃO
+## 5. PLANO DE IMPLEMENTAÇÃO (executado)
 
 ### Fase 1 — Fundação visual e tokens (Risco: Baixo)
 
@@ -496,12 +484,12 @@ de progresso rolável — está registrado em `ROADMAP.md` e nas specs de
 
 ---
 
-## Lista de decisões que precisam da sua aprovação
+## Decisões de direção visual — aprovadas e implementadas
 
-1. **Tema escuro como identidade padrão** do app (primeira abertura, splash, marketing), com tema claro como alternativa acessível.
-2. **Paleta de cores** proposta (verde marca `#00C853`/`#00E676`, energia `#FFFF6F00`/`#FFFF9F00`, acentos por modalidade).
-3. **Dynamic color desligado por default** (toggle em Ajustes, SDK 31+).
-4. **Valores concretos dos tokens** (cores, espaçamento, tipografia, formas) como definidos acima.
-5. **Escopo da Fase 1** (fundação visual + tokens, sem mudar telas ainda).
+1. **Tema escuro como identidade padrão** do app (primeira abertura, splash, marketing), com tema claro como alternativa acessível — aprovado e aplicado (H6-7).
+2. **Paleta de cores** verde marca `#00C853`/`#00E676`, energia `#FFFF6F00`/`#FFFF9F00` e acentos por modalidade — aplicada nos tokens do tema (H6-7).
+3. **Dynamic color desligado por default**, com toggle em Ajustes em SDK 31+ — aplicado (H3-33/H6-7).
+4. **Valores concretos dos tokens** (cores, espaçamento, tipografia, formas) — os definidos acima estão em uso nas telas (H6-4/H6-7).
+5. **Fase 1 (fundação visual + tokens)** e as fases 2..7 — executadas com gate verde; nenhuma aguarda aprovação.
 
-Aguardo sua aprovação da direção visual antes de iniciar a implementação da Fase 1.
+Não há decisão visual pendente. Novo ajuste só entra com spec aprovada em `docs/specs/` e `./scripts/verify.sh` verde.

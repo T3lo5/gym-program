@@ -976,4 +976,12 @@
     <string name="review_dialog_title">Revisão do plano</string>
     <string name="review_apply">Aplicar revisão</string>
     <string name="review_discard">Descartar revisão</string>
+
+    <!-- H7-1: observabilidade local da geração (sem rede, sem ID, sem prompt) -->
+    <string name="settings_gen_stats_title">Geração neste aparelho</string>
+    <string name="settings_gen_stats_desc">Números dos últimos 30 dias, calculados aqui — sem consultar o backend.</string>
+    <string name="settings_gen_stats_counts">Gerações: %1$d (IA: %2$d, local: %3$d)</string>
+    <string name="settings_gen_stats_rate">Fallback local: %1$d%%</string>
+    <string name="settings_gen_stats_latency">Latência: metade em até %1$ds; 9 em cada 10 em até %2$ds</string>
+    <string name="settings_gen_stats_privacy">Nada sai do aparelho: não guardamos identificador, prompt nem resposta da IA.</string>
 </resources>

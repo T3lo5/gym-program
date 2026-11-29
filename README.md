@@ -1,6 +1,6 @@
 # Treinos App — App Pessoal de Treinos (Local-first + IA)
 
-App Android + Wear OS para musculação, 100% offline, com geração de treinos via IA sob demanda (backend no PC/Codespaces/Oracle Free Tier).
+App Android + Wear OS para musculação, corrida, natação e mobilidade, **local-first/offline-first**: o core funciona sem conta, sem internet e sem backend. A geração via IA e o sync são **opcionais e sob demanda** — o backend roda no seu PC/LAN ou numa instância privada ligada só quando você pede.
 
 **Stack:** Kotlin + Jetpack Compose + Room + OkHttp + kotlinx.serialization + Compose for Wear OS + FastAPI (Python) + SenseNova API
 
@@ -10,7 +10,7 @@ App Android + Wear OS para musculação, 100% offline, com geração de treinos 
 > [docs/specs/](docs/specs/) (como cada item deve ser feito). O plano antigo em
 > [docs/SPRINT-PLAN.md](docs/SPRINT-PLAN.md) é histórico.
 >
-> ✅ **Estado atual:** o app cria o plano sob demanda no backend (IA ou fallback local), salva tudo no SQLite do aparelho, executa o treino registrando cada série e mostra o histórico. O backend devolve também a data de revisão do plano. Os dados só vão para o banco do backend quando você toca em **Sincronizar agora**; o botão **Restaurar do backend** traz o snapshot de volta. O backup JSON está implementado na lógica (H1-4); a ligação dos botões de exportar/importar e a restauração atômica são o H1-7. O backup automático do Android fica deliberadamente **fora** do banco e das preferências (H3-10): o restore oficial segue sendo o JSON/snapshot.
+> ✅ **Estado atual (2026-11-29):** as filas H1..H6 estão concluídas e a H7-1 (observabilidade local da geração) entrou. O app cria o plano (IA **ou** fallback/programas prontos 100% locais), salva tudo no SQLite do aparelho, executa o treino registrando cada série, mostra histórico, gráficos, medidas, Health Connect, gamificação e funciona no relógio — tudo sem conta, sem internet e sem backend. O backend é **opcional e sob demanda**: só entra quando você pede geração com IA, sync ou restauração. Os dados só vão para o banco do backend quando você toca em **Sincronizar agora**; **Restaurar do backend** traz o snapshot de volta. Backup JSON (exportar/importar) e SAF na nuvem do usuário estão ligados e testados (H1-4/H1-7/H3-8); o backup automático do Android fica deliberadamente **fora** do banco e das preferências (H3-10).
 
 ---
 
@@ -19,19 +19,21 @@ App Android + Wear OS para musculação, 100% offline, com geração de treinos 
 | Feature | Status |
 |---|---|
 | 📱 App Android (celular) | ✅ Telas de plano, execução, histórico e ajustes |
-| ⌚ App Wear OS (Galaxy Watch FE) | ✅ MVP (H2-2), APK separado `dist/wear.apk` |
-| 💾 Banco local (Room/SQLite) | ✅ Planos, sessões e séries gravados na hora |
-| 🏋️ Treino offline | ✅ Execução com registro de séries e descanso |
-| 🤖 Geração de treino sob demanda | ✅ IA + fallback local + data de revisão |
-| 🔄 Sincronização manual app → backend | ✅ Snapshot de planos, treinos e séries |
+| ⌚ App Wear OS (Galaxy Watch FE) | ✅ Core fechado: estado, descanso, edição, standalone e GPS/FC; APK separado `dist/wear.apk` |
+| 💾 Banco local (Room/SQLite) | ✅ Planos, sessões, séries, medidas e eventos de uso gravados no aparelho |
+| 🏋️ Treino offline | ✅ Execução com registro de séries, descanso wall-clock e notificação; 100% sem rede |
+| 🤖 Geração de treino sob demanda | ✅ IA + fallback local + 4 programas prontos offline + data de revisão |
+| 🔄 Sync incremental app → backend | ✅ Opcional: outbox persistente, mutações, cursor e tombstones (H5-1) |
 | ♻️ Restauração por `deviceId` | ✅ Confirmação, validação antes de escrever e `deviceId` só após sucesso (H1-7) |
-| 💾 Backup JSON manual | ✅ Exportar/importar ligados aos file pickers, com pré-visualização (H1-4 + H1-7); salva/lê em pasta da nuvem do usuário (Drive/OneDrive/Dropbox) pelo seletor do sistema (H3-8) |
-| 🔒 Backup automático do Android | ✅ Excluído por regras (H3-10): banco e prefs não sobem para a nuvem do Google — restore oficial é o JSON/snapshot |
+| 💾 Backup JSON manual | ✅ Exportar/importar com pré-visualização (H1-4/H1-7); Drive/OneDrive/Dropbox pelo seletor do sistema (H3-8) |
+| 🔒 Backup automático do Android | ✅ Excluído por regras (H3-10): banco, prefs e fotos não sobem para a nuvem |
 | 🔗 Descoberta LAN (mDNS) | ✅ Ajustes → "Buscar backends" conecta com 1 toque; IP manual segue como fallback (H2-1) |
-| ⏱ Timer de descanso no relógio | ✅ MVP junto com H2-2 |
-| 🏃 Corrida, natação e mobilidade | 🟡 Registro avulso de natação/corrida pronto (H2-5); plano híbrido e mobilidade em H2-6/H2-7 |
-| 📈 Progressão de carga e alerta de revisão | ✅ Sugestão de carga/RPE pelo histórico local + cartão "Revisar plano" (H3-5) |
-| ☁️ Backend grátis (Codespaces/Oracle) | ✅ Docker Compose |
+| ⏱ Timer de descanso no relógio | ✅ Contando no pulso, com pular/+15 s/pausa e notificação em background (H3-18/H3-26/H3-58) |
+| 🏃 Corrida, natação e mobilidade | ✅ Plano híbrido com sessões por modalidade, GPS/FC opt-in, registro avulso e rotinas (H2-5..H2-7, H3-11, H4-17) |
+| 📈 Progressão, gráficos e PR | ✅ Cálculo local, evolução por exercício, volume por músculo, 1RM e drill-down (H3-5, H4-1..H4-3) |
+| 💪 Gamificação | ✅ Nível, XP e badges derivados dos dados locais, sem conta e sem rede (H6-8) |
+| 📊 Observabilidade da geração | ✅ Em Ajustes: taxa de fallback e latência p50/p90 dos últimos 30 dias, calculadas no aparelho — sem rede, ID ou prompt (H7-1) |
+| ☁️ Backend | ⚪ Opcional e sob demanda: local/LAN ou instância privada; **não é requisito do app** (`docs/DEPLOY-ON-DEMAND.md`) |
 
 ---
 
@@ -68,11 +70,21 @@ TreinosApp/
 ## 🚀 Como Rodar
 
 ### Pré-requisitos
-- Android Studio Koala+ (JDK 17, Android SDK 34)
-- Docker + Docker Compose
-- Chave da API SenseNova (gratuita em https://platform.sensenova.ai)
+- **Para usar o app:** celular Android 8+ (ou Wear OS); nada mais.
+- **Para compilar:** Android Studio Koala+ (JDK 17, Android SDK 34).
+- **Para IA/sync:** Docker + Docker Compose e chave da SenseNova (opcional).
 
-### 1. Backend (no seu PC)
+### 1. App Android (o core funciona offline)
+```bash
+# No Android Studio:
+# 1. Open project → selecione a pasta raiz
+# 2. Wait for Gradle sync
+# 3. Run 'app' no emulador (API 34) ou device físico
+```
+Sem backend você já pode escolher um programa pronto, executar treinos, registrar
+séries, ver histórico, medidas, gráficos e gamificação.
+
+### 2. Backend opcional (no seu PC, só para IA/sync)
 ```bash
 # Na raiz do projeto (onde está o docker-compose.yml)
 cp back/.env.example back/.env
@@ -87,21 +99,13 @@ curl http://localhost:3000/health
 > Passo a passo completo, incluindo modo sem Docker e solução de problemas:
 > [docs/MANUAL.md](docs/MANUAL.md).
 
-### 2. App Android
-```bash
-# No Android Studio:
-# 1. Open project → selecione a pasta raiz
-# 2. Wait for Gradle sync
-# 3. Run 'app' no emulador (API 34) ou device físico
-```
-
-### 3. Conexão Celular ↔ PC (LAN)
+### 3. Conexão Celular ↔ PC (LAN, apenas se usar backend)
 - Celular e PC na **mesma Wi-Fi**
 - No emulador: usa `10.0.2.2:3000` automaticamente
 - No device físico: app detecta via mDNS ou você digita `192.168.x.x:3000`
 - Android 14+: concede permissão "Acesso à rede local" quando solicitado
 
-### 4. Wear OS (Galaxy Watch FE)
+### 4. Wear OS (Galaxy Watch FE, opcional)
 ```bash
 # No relógio: Settings → Developer options → ADB debugging ON
 # No PC:
@@ -250,13 +254,23 @@ MODEL_ID=sensenova-6.8-flash-lite
 
 ---
 
-## 🆓 Hospedagem Grátis do Backend
+## 🔌 Backend sob demanda (opcional)
+
+O app **não precisa** de backend para treinar, registrar, consultar histórico,
+medidas, gráficos ou gamificação. O backend entra só para IA/sync e pode ficar
+desligado. Se você quiser exposição fora de casa, use uma instância privada
+ligada só durante o uso:
 
 | Opção | Custo | Ideal para |
 |---|---|---|
-| **PC local (Docker)** | R$ 0 | Desenvolvimento, uso na LAN |
-| **GitHub Codespaces** | 120h/mês grátis | "Sobe quando quer, fecha depois" |
-| **Oracle Always Free** | 2 OCPU + 12GB RAM pra sempre | Backend 24/7 na nuvem |
+| **PC local (Docker)** | R$ 0 | Uso normal na LAN; caminho recomendado |
+| **Instância privada + túnel HTTPS** | Variável | Quem opta por ligar o backend só quando precisa |
+| **GitHub Codespaces / Oracle Free** | Grátis/tier livre | Apenas se você já tiver o ambiente e quiser usá-lo sob demanda |
+
+> H3-4 (backend na nuvem) está **fora do roadmap**: hospedagem não é o eixo do
+> produto. Detalhes, token e wake/sleep em
+> [docs/DEPLOY-ON-DEMAND.md](docs/DEPLOY-ON-DEMAND.md). Nenhum dado local é
+> enviado para a nuvem sem uma ação explícita.
 
 ---
 
@@ -267,10 +281,11 @@ spec em [docs/specs/](docs/specs/) definindo como ele deve ser feito.
 
 | Horizonte | Foco |
 |---|---|
-| Concluído | H1-1 a H1-7, H2-1 a H2-7, H3-1/H3-2/H3-3/H3-5, H3-6/H3-7/H3-10/H3-11/H3-12/H3-13/H3-15/H3-16, H3-17 a H3-20 (MVP do relógio), H3-21 a H3-24, H3-27 a H3-32, H3-36 a H3-43, H4-1 a H4-16, H5-1 a H5-6, H6-1 a H6-8 (detalhes e evidência em `ROADMAP.md` §4.1 e no Horizon 6) |
-| Pendente / Won't now | H3-8/H3-9 backup em nuvem do usuário |
+| Concluído | H1-1..H1-7, H2-1..H2-7, H3-1..H3-59, H4-1..H4-18, H5-1..H5-6, H6-1..H6-8 — detalhes e evidência em `ROADMAP.md` §4.1 |
+| Fora do roadmap | H3-4 (backend na nuvem) — decisão do dono em 2026-11-29: o app não depende de hospedagem |
+| Won't now | H3-9 (backup automático) e complicações/watchface no relógio — só com spec aprovada |
 
-Para preparar o backend em uma instância pessoal, consulte
+O backend é opcional: para preparar uma instância privada sob demanda, consulte
 [docs/DEPLOY-ON-DEMAND.md](docs/DEPLOY-ON-DEMAND.md).
 
 > `docs/SPRINT-PLAN.md` é histórico e **não** deve ser usado para decidir o
@@ -316,4 +331,4 @@ Projeto pessoal — PRs bem-vindos para melhorias de UX, correções de bugs, ou
 
 ---
 
-**Desenvolvido para uso pessoal — custo R$ 0/mês 💪**# CI trigger
+**Desenvolvido para uso pessoal — custo R$ 0/mês 💪**

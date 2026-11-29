@@ -306,6 +306,24 @@ class AppPreferences private constructor(
             prefs.edit().putBoolean(KEY_USE_DYNAMIC_COLOR, value).apply()
         }
 
+    /**
+     * H7-1: eventos agregados da geração (JSON de `GenerationStats`), com janela
+     * de 30 dias e teto de 200 entradas. Só contagens, duração e timestamp —
+     * nenhum dado do treino, prompt ou identidade sai do aparelho.
+     */
+    var generationStatsV1: String
+        get() = prefs.getString(KEY_GENERATION_STATS_V1, "").orEmpty()
+        set(value) {
+            prefs.edit().putString(KEY_GENERATION_STATS_V1, value).apply()
+        }
+
+    /** H7-1: início do job submetido, para medir latência até o `done`. 0 = sem job. */
+    var generationStartedAtMillis: Long
+        get() = prefs.getLong(KEY_GENERATION_STARTED_AT, 0L)
+        set(value) {
+            prefs.edit().putLong(KEY_GENERATION_STARTED_AT, value).apply()
+        }
+
     /** H4-16: `clientSetId` já aplicado de um lote do relógio (dedupe persistido). */
     fun isSyncedSet(clientSetId: String): Boolean {
         val ids = prefs.getStringSet(KEY_WEAR_SYNCED_SET_IDS, emptySet()) ?: emptySet()
@@ -404,5 +422,7 @@ class AppPreferences private constructor(
         private const val KEY_PENDING_GENERATION_V1 = "pending_generation_v1"
         private const val KEY_ACTIVITY_DRAFT_V1 = "activity_draft_v1"
         private const val KEY_USE_DYNAMIC_COLOR = "use_dynamic_color"
+        private const val KEY_GENERATION_STATS_V1 = "generation_stats_v1"
+        private const val KEY_GENERATION_STARTED_AT = "generation_started_at"
     }
 }

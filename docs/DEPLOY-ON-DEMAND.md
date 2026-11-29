@@ -1,8 +1,13 @@
 # Backend sob demanda
 
-Este guia prepara o backend para rodar só quando necessário. Não cria conta
-Oracle, Codespaces, Cloudflare ou túnel: esses recursos dependem da
-configuração pessoal que ainda não existe.
+Este guia é **opcional**. O app é local-first/offline-first: instalar, treinar,
+registrar séries, ver histórico, medidas, gráficos e gamificação funciona sem
+backend, sem conta e sem internet. O backend só entra quando você pede geração
+com IA ou sincronização, e pode ficar desligado o resto do tempo.
+
+Não cria conta Oracle, Codespaces, Cloudflare ou túnel: esses recursos dependem
+da configuração pessoal de quem opera a instância. Nada aqui é pré-requisito do
+app e nenhum dado local é migrado automaticamente para a nuvem.
 
 ## Configuração mínima
 

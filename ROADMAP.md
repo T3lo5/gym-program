@@ -14,18 +14,19 @@ App pessoal de treinos Android + Wear OS, **local-first + IA sob demanda**, cust
 
 Um app que você usa **sem conta, sem login e sem internet** para treinar. O core
 cobre musculação, corrida, mobilidade e registro avulso (natação). Tudo fica no
-celular (Room/SQLite). O backend (FastAPI no seu PC/Codespaces/Oracle) só entra
-para:
+celular (Room/SQLite). Programas prontos e fallback local geram plano sem rede.
+O backend (FastAPI no seu PC/LAN, ou instância privada ligada só sob demanda)
+entra **opcionalmente** para:
 
 - gerar um plano novo via IA (SenseNova) com fallback local;
 - revisar/ajustar uma semana com base no histórico, quando você pedir;
-- sincronizar um snapshot dos seus dados (quando você tocar em "Sincronizar agora").
+- sincronizar mudanças locais quando você tocar em "Sincronizar agora".
 
 O relógio (Wear OS) mostra o treino em andamento sem precisar olhar o celular.
 
 ---
 
-## 2. Onde estamos hoje (atualizado em 2026-11-14)
+## 2. Onde estamos hoje (atualizado em 2026-11-29)
 
 | Área | Status | Evidência |
 |------|--------|-----------|
@@ -33,31 +34,35 @@ O relógio (Wear OS) mostra o treino em andamento sem precisar olhar o celular.
 | Execução de treino | ✅ | Timer de descanso, séries, RPE, carga, histórico (H1-2) |
 | Geração via IA | ✅ | Backend + SenseNova + fallback local; geração assíncrona entregue (H3-40), com job persistido no SQLite e consulta sob demanda; robustez, diagnóstico e seleção por nome entregues (H3-21/H3-22/H3-25) |
 | Foco muscular no plano principal | ✅ | No principal, foco é **prioridade**: cada sessão de força garante ≥ 1 exercício de cada grupo pedido antes do split do ciclo (`user_target_muscles` em `build_strength_session`/`build_hybrid_plan`), regra explícita no prompt e dica na GenerateScreen; exclusivo só no complementar (H3-16) (H3-23) |
-| Sincronização app → backend | 🟡 | Snapshot manual funcional (`AppViewModel.syncNow`); restauração e sync completos existem, mas o próximo passo é sync incremental e idempotente (`H5-1`) |
+| Sincronização app → backend | ✅ | Opcional e sob demanda: outbox persistente, mutações, cursor e tombstones com revisão determinística por entidade (`H5-1`); snapshot manual (`AppViewModel.syncNow`) e restauração por `deviceId` continuam como caminho de recuperação |
 | Restauração por `deviceId` | ✅ | `RestoreByDeviceId` valida o ID, baixa, só persiste o `deviceId` após sucesso e tem tela de confirmação em Ajustes (H1-7) |
 | Download do backend | ✅ | `downloadSync` valida o snapshot antes de escrever e grava tudo em uma transação (`replaceAllData`); snapshot vazio mantém os dados locais (H1-7) |
-| Testes + CI | ✅ | 35 arquivos de teste JVM (`:app`, `:protocol`, `:wear`) + gate (`./scripts/verify.sh`); Compose no Robolectric, Room em memória e contrato nos dois lados dentro do gate; instrumentados compilam no gate (H3-1) |
+| Testes + CI | ✅ | Suíte de testes JVM (`:app`, `:protocol`, `:wear`) + gate (`./scripts/verify.sh`); Compose no Robolectric, Room em memória e contrato nos dois lados dentro do gate; instrumentados compilam no gate (H3-1) |
 | Descoberta LAN | ✅ | Ajustes → "Buscar backends" (`NsdManager` em `_treinos._tcp.`); "Conectar" sonda `GET /health` e só salva a URL em 200; IP manual continua como fallback (H2-1) |
-| Wear OS | 🟡 | MVP fechado (H3-17..H3-20, H4-15, H4-16 em §4.1). Correção 2026-11-18 do "pedir no relógio e nada acontece": `WearSyncRepository.publish()` não tinha chamador desde o H2-2 (o estado só existia num `StateFlow` local) e `REQUEST_STATE` sem sessão era descartado — agora o estado `in_progress` é publicado no Data Layer, sem sessão o pulso recebe `idle` com o treino de hoje e Ajustes ganhou "Sincronizar com o relógio"; regressão travada em `WearPublishTest`/`WearScreenKindTest`. H4-18 concluída: o pulso inicia o treino de hoje com `START_TODAY`, responde estado atual e não duplica sessão |
+| Wear OS | ✅ | Core fechado (H3-17..H3-20, H4-14, H4-15, H4-16, H4-18, H5-6): o pulso publica estado no Data Layer, inicia o treino de hoje com `START_TODAY`, edita carga/reps, corre standalone e sincroniza lotes com dedupe; i18n e TalkBack em H3-59/H6-3 |
 | Backup/restore do usuário | ✅ | Exportar/importar ligados aos file pickers (SAF), pré-visualização + confirmação e `deviceId` do arquivo aplicado só após importação válida (H1-7) |
 | Perfil no backup JSON | ✅ | `BackupProfile` no `schemaVersion = 3` (peso, altura e sexo viajam no arquivo; v1/v2 continuam aceitos e **não** limpam o perfil local); guarda de 25 MB ligada antes de ler o stream, com leitura limitada quando o provedor não informa o tamanho (H3-6, H3-7) |
 | Sexo opcional no perfil | ✅ | Seletor em "Seu perfil (opcional)" com `Feminino`/`Masculino`/`Outro`/`Prefiro não informar`, salvo em `AppPreferences.sex` e enviado só quando preenchido; aparece no prompt da IA e **não** muda descanso, RPE, séries nem cargas (H3-7) |
 | Backup na nuvem do usuário | ✅ | O SAF lista Drive/OneDrive/Dropbox no seletor (nenhum SDK, nenhuma credencial); texto de ajuda cita a nuvem do usuário e o feedback "Lendo o arquivo…" aparece antes da leitura, com abort seguro se o provedor falhar (H3-8); validar com provedores reais segue na verificação manual |
 | Backup automático do Android | ✅ | Rules ligadas no manifest (`fullBackupContent`/`dataExtractionRules`) com política de `<exclude>`: banco (`treinos.db`/`-wal`/`-shm`) fora de nuvem e transferência, `treinos_prefs.xml` fora da nuvem; `BackupRulesTest` confere os nomes contra as constantes de `AppDatabase`/`AppPreferences` (H3-10) |
-| Imagem/vídeo de exercício | 🟡/❌ | A mídia que **já vem no plano** é usada e persistida no Room (v4), o catálogo é a fonte preferencial, resposta vazia não envenena mais o cache e o path é URL-encodado por segmento (H3-24, substituiu a H3-14); vídeo não |
+| Imagens dos exercícios | ✅ | Mídia embutida no plano persistida no Room (v4), catálogo como fonte preferencial, cache resiliente e asset offline para substitutos (H3-24/H3-44); vídeo segue fora de escopo |
 | Migrações Room | ✅ | Room v2 com `MIGRATION_1_2` + `MigrationTest` (1→2 preservando linhas); `fallbackToDestructiveMigration` removido (H1-6) |
 | Registro avulso (natação) | ✅ | `ActivityLog` valida e grava sessão manual (`source = "manual"`, `planId = dayId = 0`, zero exercícios); tela de registro/edição, card de atividade e filtro por modalidade no histórico, exclusão com confirmação (H2-5) |
-| Plano híbrido / revisão por IA | 🟡 | H2-6 entregue, mas a geração híbrida atual funde modalidades do mesmo dia em uma sequência única e gera musculação incompleta; correção proposta em H3-11 |
+| Plano híbrido / revisão por IA | ✅ | Cada modalidade do dia é uma sessão independente com aba própria (H3-11); revisão por IA com carga-alvo preservada (H4-12) |
 | Mobilidade / alongamento | ✅ | `MobilityRoutine`/`MobilityRoutineTemplates`, `MobilityScreen` com timer/pausa/avanço, atalho na Home e sessão `modality = "mobility"` no histórico; testes `MobilityRoutineTest`/`MobilitySessionTest` (H2-7) |
 | Polimento visual / animações | ✅ | `Motion.kt` + transições em `TreinosApp`, tema/estados em `Theme`/`Common`; testes `MotionTest` (H3-2) |
 | Acessibilidade | ✅ | `A11y.kt`/`Contrast.kt` + semântica TalkBack/foco/fonte/contraste nas telas principais e componentes; testes `A11yTest`/`ContrastTest` (H3-3) |
 | Testes de UI/Room/contrato | ✅ | Compose no Robolectric dentro do gate (`HistoryScreenTest`, `BackupFlowUiTest`), Room em memória (`WorkoutDaoTest`), contrato `contracts/generate_response.json` nos dois lados, `assembleDebugAndroidTest` no gate e cobertura com `COVERAGE=1` (H3-1) |
 | Periodização e progressão de carga | ✅ | `ProgressionEngine` sugere carga/reps pelo melhor série das sessões dos últimos 42 dias (incremento por equipamento + RPE), `ReviewSchedule` adia `nextReviewAt` sem antecipar, card de revisão atrasada e aviso de deload na Home, sugestão pré-preenche o diálogo de série; testes `ProgressionEngineTest`/`ReviewScheduleTest` (H3-5) |
-| Autenticação / login | ❌ | `deviceId` **não** é autenticação; é identificador de restore |
+| Autenticação / login | — | **Fora do produto por design:** sem conta, sem login, sem hospedagem obrigatória; `deviceId` **não** é autenticação, é identificador de restore |
 | Progresso visual (gráficos e PR) | ✅ | PR e 1RM entregues (H4-1), gráficos de progresso entregues (H4-2) e drill-down por exercício entregue (H4-3): linha de carga/volume por exercício no mês, barras de volume por músculo na semana em Compose `Canvas` (sem dependência nova) e folha de histórico por exercício com todas as sessões, melhor série, PR e gráfico, com ranking textual e resumo para TalkBack |
-| Health Connect | ❌ | Nenhuma permissão de saúde no manifest; app isolado do ecossistema Android (H4-9) |
-| Peso/medidas ao longo do tempo | ❌ | Peso é valor estático do perfil (só para o prompt da IA); sem entidade de medida (H4-8) |
-| Supersets | ❌ | `isSupersetWithPrevious` existe no schema/backup, mas nenhuma tela usa (H4-6) |
+| Health Connect | ✅ | Escrita de treino concluído e leitura de peso/passos, tudo on-device, sem conta e sem backend (H4-9) |
+| Peso/medidas ao longo do tempo | ✅ | `body_measurements` (Room v9) com tendência gráfica e fotos só em `filesDir`, fora da nuvem (H4-8) |
+| Supersets | ✅ | Agrupamento na execução com rótulos A1/A2 e descanso de transição de 15 s (H4-6) |
+| Corrida com GPS/FC e intervalados | ✅ | Tracking opt-in, FC via Health Connect e resumo no pulso; registro manual continua (H4-17) |
+| Gamificação (XP, níveis, badges) | ✅ | Tela de progresso derivada só dos dados locais, sem conta e sem rede (H6-8) |
+| Observabilidade da geração | ✅ | Taxa de fallback e latência p50/p90 em Ajustes, calculadas no aparelho; sem rede, ID ou prompt (H7-1) |
+| Backend remoto na nuvem | — | **Fora do roadmap** (decisão do dono 2026-11-29): o app não depende de hospedagem; backend é local/LAN ou instância privada sob demanda (`docs/DEPLOY-ON-DEMAND.md`) |
 
 > A tabela envelhece rápido. Ao entregar um item, mova-o para §4.1 e atualize esta
 > tabela no mesmo commit.
@@ -68,7 +73,7 @@ O relógio (Wear OS) mostra o treino em andamento sem precisar olhar o celular.
 
 1. **Local-first:** o app funciona 100% offline; a nuvem é opcional.
 2. **Zero conta:** nunca exigir login/cadastro para usar o core.
-3. **Custo R$ 0:** backend roda no seu PC ou em tiers gratuitos (Oracle/Codespaces).
+3. **Custo R$ 0:** backend roda no seu PC; uma instância privada é opcional e ligada só sob demanda.
 4. **Privacidade:** chave da SenseNova fica só no backend; dados pessoais não saem do aparelho salvo quando você sincroniza.
 5. **UI/UX primeiro:** o app precisa ser rápido de usar entre séries (toques mínimos, alvos grandes, leitura à luz do sol no relógio).
 6. **Modalidade é dimensão, não fork:** academia, corrida, natação e mobilidade compartilham plano, histórico, backup e sync.
@@ -165,6 +170,22 @@ Priorização MoSCoW: **M** = Must, **S** = Should, **C** = Could, **W** = Won't
 | H4-15 | Wear: editar carga/reps no pulso | `WearSetEditor.kt` puro (`WearSetEditorState(weightKg, reps)` + `reduce` com Increment/Decrement de carga e reps e `Reset(lastWeightKg, lastReps, targetReps)`; passos de 2,5 kg e 1 rep; carga mínima 0,0, reps 1..999, 1 casa decimal, NaN/Infinity ignorado; `toLogSetCommand` gera o `WearCommand` LOG_SET com carga 0,0 → `weightKg = null` — peso corporal); default ao abrir/trocar de exercício: última série → primeiro inteiro de `targetReps` → 8; `WorkoutWearActivity.sendCommand(sessionId, kind, reps, weightKg)` preenche o `WearCommand` (o celular já aceitava valores explícitos — o `?:` para de cair no fallback da última série); controles +/− com `minimumInteractiveComponentSize` e `contentDescription`, editor em `remember` + `LaunchedEffect(sessionId, exerciseIndex)` sem persistir entre aberturas; corrida/mobilidade sem controles; `WearDebounce` de 2 s continua nos botões que enviam comando (fora dos passos); fila da H3-20 e dedupe por `commandId` intocados; strings PT/EN no wear; SEM mudança em `:protocol` (protocolVersion 1); testes `WearSetEditorTest` (12) e `WearProtocolTest` (+1 round-trip); [spec](docs/specs/H4-15-wear-editar-carga-reps.md) |
 | H4-12 | Aplicar sugestão de progressão ao plano (opt-in) | Room v10 (`WorkoutPlanExerciseEntity.targetWeightKg: Double? = null`, `MIGRATION_9_10` aditiva, schema `10.json`); `ui/progression/ProgressionApplication.kt` puro (`applyProgressionToPlanExercise` — `NONE`/ambos nulos → `null`; peso vence e não mexe em reps; `applyRepsSuggestion` desloca a faixa por `delta = sugerido − b` com piso 1, alvo único vira o valor, texto não parseável intocado); `WorkoutRepository.applyProgressionToPlanExercise` com `ProgressionApplyResult` (Applied/NothingToApply/ExerciseNotInPlan — casa por `exerciseOrder` E `exerciseId`; troca THIS_SESSION e dia excluído não aplicam; idempotente; não mexe em sets/rest/targetRpe/nextReviewAt nem dispara `syncWearState`); campo mapeado em `saveGeneratedPlan`/`mapSnapshot`/`toSyncDto`/DTOs de sync e no backup (`BackupPlanExercise.targetWeightKg` aditivo SEM bump); `AppViewModel.applyProgression`/`applicableProgressions`/`planTargetWeights`; `WorkoutScreen` com botão "Aplicar ao plano" só quando há sugestão aplicável e par casando, e `SetEditDialog` pré-preenchendo última série → alvo do plano → sugestão; backend com `target_weight REAL` em `synced_plan_exercises` (`_ensure_columns`) e DTOs de sync; strings PT/EN com paridade; carga-alvo preservada na revisão (`toReviewPlanDto` envia e `ExerciseDTO` do backend ecoa o campo — débito fechado em 2026-11-16, junto do bug `Instant.minus(..., ChronoUnit.WEEKS)` que quebrava `reviewPlan()` sempre); testes `ProgressionApplicationTest` (7), `MigrationTest` (+1), `WorkoutRepositorySessionTest` (+4), `WorkoutScreenTest` (+5), `BackupSerializationTest` (+2), `BackupMapperTest` (+1), `test_sync_contract.py` (+2), `ReviewPlanTargetWeightTest` (1) e `test_hybrid_plan.py` (+1); [spec](docs/specs/H4-12-aplicar-progressao-plano.md) |
 | H4-16 | Modo standalone do relógio | Room próprio no `:wear` (v1, schema versionado em `wear/schemas`, SEM `fallbackToDestructiveMigration`): `WearSessionEntity`/`WearSessionExerciseEntity`/`WearSetLogEntity` + `WearStandaloneDao` e `WearStandaloneStore` (snapshot da mesma sessão substitui e preserva pendentes; cap de 200; `loadSnapshot` reconstrói a sessão após reinício do relógio); `WearStandaloneSession.kt` reducer puro (Start/LogSet/SkipRest/Finish/Tick; descanso wall-clock `max(0, restEndsAt − now)`); `WorkoutWearActivity` com modo standalone quando `connected == false` ("Iniciar treino de hoje" com snapshot, "Sem treino no relógio" + Atualizar sem snapshot, editor da H4-15 reusado com default carga 0,0/alvo — decisão na spec; corrida/mobilidade finaliza offline sem séries); `WearSyncService` envia o lote de pendentes em `PATH_SYNC_BATCH` no `onPeerConnected` (≥ 1 node OK → `pending = false`) e trata o snapshot em `PATH_SESSION_SNAPSHOT`; `com.google.android.wearable.standalone = true`; `:protocol` aditivo (`WearSessionSnapshot`/`WearSessionExercise`/`WearSyncBatch`/`WearLoggedSet`, protocolVersion 1 — celular antigo ignora o path novo); app: `WearSessionMapper.toSnapshot`, `WearSyncRepository.publishSnapshot`/`observeSyncBatches` + dedupe de `clientSetId` (`wear_synced_set_ids`, mesmo padrão de `wear_recent_commands`), `WearCommandListenerService` trata `PATH_SYNC_BATCH` sem tocar o `PATH_COMMAND`, `AppViewModel.applyWearSyncBatch` (séries via `repository.logSet` idempotente; lote de sessão diferente é ignorado e o estado é reenviado; `finished` finaliza — pela UI quando a sessão está aberta, direto no Room quando o app recém-abriu) e `syncWearState()` publica o snapshot; strings PT/EN no wear; testes `WearProtocolTest` (+4), `WearStandaloneSessionTest` (9), `WearSessionMapperTest` (+2) e `WearSyncBatchTest` (5); [spec](docs/specs/H4-16-wear-standalone.md) |
+| H4-17 | Corrida com GPS, FC e intervalados | Tracking opt-in com GPS, FC via Health Connect e intervalos por tempo; rota/FC persistidas aditivamente e resumo no pulso; [spec](docs/specs/H4-17-corrida-gps-fc.md) |
+| H4-18 | Iniciar treino de hoje pelo relógio | `START_TODAY` inicia a sessão do dia, responde estado atual e respeita sessão ativa (H4-18, 2026-11-18); [spec](docs/specs/H4-18-iniciar-treino-pelo-relogio.md) |
+| H5-1 | Sync incremental e idempotente | Outbox persistente, mutações, cursor, tombstones e revisão determinística por entidade; [spec](docs/specs/H5-1-sync-incremental.md) |
+| H5-2 | Geração assíncrona durável | Lease/worker no próprio backend, recovery no startup, retry limitado sem fila externa; [spec](docs/specs/H5-2-generation-job-duravel.md) |
+| H5-3 | Deploy do backend sob demanda | Processo operacional de wake/sleep com health redigido e SQLite persistente; [spec](docs/specs/H5-3-deploy-backend-sob-demanda.md) |
+| H5-4 | Diagnóstico operacional | Endpoint autenticado e redigido + card copiável no app, sem IDs ou segredos; [spec](docs/specs/H5-4-diagnostico-operacional.md) |
+| H5-5 | Sync multi-dispositivo sem conta | Espaço local com segredo de 128 bits, namespace isolado e revogação; [spec](docs/specs/H5-5-sync-multiplos-dispositivos.md) |
+| H5-6 | Wear sync robusto e conflitos | `clientSetId` + revisão/origem, confirmação persistente, rejeição de finalização concorrente; [spec](docs/specs/H5-6-wear-sync-multidispositivo.md) |
+| H6-1 | Correções de função morta na UI | 8 correções P0 com testes (idioma, segurança, permissões, herói, back, restore standalone, intervalos no pulso, warmup); [spec](docs/specs/H6-1-correcoes-funcao-morta-ui.md) |
+| H6-2 | Loop de execução polido | Alvo, aquecimento e descanso de ponta a ponta (P1.1–1.12); [spec](docs/specs/H6-2-loop-execucao-polimento.md) |
+| H6-3 | i18n e TalkBack completos | Paridade PT/EN e anúncios dinâmicos (P3.1–3.5, 3.7, 3.8); [spec](docs/specs/H6-3-i18n-talkback-completos.md) |
+| H6-4 | Consistência visual e componentes | Padrões compartilhados e anti-patterns removidos (P4.1–4.8); [spec](docs/specs/H6-4-consistencia-visual-componentes.md) |
+| H6-5 | Telas de informação polidas | Medidas, gráficos, rascunhos e pulso (P2.1–2.8 + P3.6); [spec](docs/specs/H6-5-telas-informacao-polimento.md) |
+| H6-6 | Revisão antecipada do plano | Corrige `nextReviewAt` do aceite com base na evolução; [spec](docs/specs/H6-6-revisao-antecipada-plano.md) |
+| H6-7 | Modernização visual | Redesenho completo escuro/energético em 7 fases, sem remover função; [spec](docs/specs/H6-7-modernizacao-visual.md) |
+| H6-8 | Gamificação: badges, XP e níveis | Tela própria de progresso com nível, XP e catálogo de badges, tudo local; [spec](docs/specs/H6-8-gamificacao-badges-xp-niveis.md) |
 
 ### Horizon 1 — Agora (próximas 2-4 semanas): proteger dados e fechar o core
 
@@ -198,10 +219,10 @@ implementada separadamente.
 | H3-17 | Alvo de reps e última série no pulso | **M** (concluída) | Relógio mostrava "Alvo: " vazio e ignorava a última carga/reps. | `session_exercises.targetReps` persistido (Room v6, `MIGRATION_5_6`), `startSession` copia do plano, mapper publica alvo e a tela mostra "Alvo"/"Última" (`WearFormat`). | 0,5 dia | H2-2 | [H3-17](docs/specs/H3-17-alvo-reps-ultima-serie-pulso.md) (concluída) |
 | H3-18 | Timer de descanso contando no pulso | **M** (concluída) | `WearTimer` não estava ligado à tela; o número era estático. | `WearTimer.syncFromState` pura, `WorkoutWearScreen` com tick de 1 s e descanso local, `startRest` síncrono + `skipRest` publicando estado; [spec](docs/specs/H3-18-timer-descanso-pulso.md) (concluída) | 0,5 dia | H2-2 | [H3-18](docs/specs/H3-18-timer-descanso-pulso.md) (concluída) |
 | H3-20 | Robustez de conexão do relógio | **S** (concluída) | Sem selo "Sem conexão", sem debounce e fila offline guarda só IDs. | Selo via capability + debounce 2 s + fila real de comandos reenviada ao reconectar. | 1–1,5 dia | H2-2 | [H3-20](docs/specs/H3-20-robustez-conexao-relogio.md) (concluída) |
-| H3-8 | Backup na nuvem do usuário (SAF) | **C** | O usuário quer o backup no OneDrive/Drive/Dropbox dele. | Nenhum SDK, nenhum OAuth: o `CreateDocument`/`OpenDocument` já elenca os provedores do sistema. Validar com os três provedores, ligar o feedback de leitura (`BackupImportState.Reading`) e escrever o texto de ajuda. | 0,5 dia | H1-7, H3-6 | [H3-8](docs/specs/H3-8-cloud-saf-backup.md) (concluída) |
+| H3-8 | Backup na nuvem do usuário (SAF) | **C** (concluída) | O usuário quer o backup no OneDrive/Drive/Dropbox dele. | Nenhum SDK, nenhum OAuth: o `CreateDocument`/`OpenDocument` já elenca os provedores do sistema; feedback de leitura e texto de ajuda entregues. | 0,5 dia | H1-7, H3-6 | [H3-8](docs/specs/H3-8-cloud-saf-backup.md) (concluída em 2026-11-15) |
 | H3-14 | ~~Imagens dos exercícios no plano~~ **substituída pela H3-24** | **C** | Coberta pela H3-24 (mídia do plano + catálogo resiliente). | Não implementar separadamente. | — | H1-3 | [H3-24](docs/specs/H3-24-midia-exercicio-plano.md) |
-| H3-4 | Backend na nuvem grátis (Oracle/Codespaces) | **W** | Backend só roda no PC local. | Deploy + Cloudflare Tunnel; toggle "Usar back remoto". Exige token antes de expor publicamente. | 2 dias | Backend Docker, `.env` seguro, **H3-10** | [H3-4](docs/specs/H3-4-cloud-backend.md) |
-| H3-9 | Backup automático no destino escolhido | **W** | Reenviar sem abrir o seletor de novo. | URI persistida (`takePersistableUriPermission`, zero ocorrências hoje) + WorkManager + último upload visível + desligar ao perder permissão. **Nunca** importar automaticamente: o import é destrutivo. | 3 dias | H3-6, H3-8 | [H3-9](docs/specs/H3-9-auto-cloud-backup.md) |
+| H3-4 | Backend na nuvem com token | **Fora do roadmap** | — | Decisão do dono (2026-11-29): **hospedar backend foge do produto local-first**. O mecanismo de token em `back/app/auth.py`/`BackendAuth.kt` permanece apenas como opção de exposição segura de uma instância privada, não como horizonte do app. | — | — | [H3-4](docs/specs/H3-4-cloud-backend.md) |
+| H3-9 | Backup automático no destino escolhido | **W** | Reenviar sem abrir o seletor de novo. | URI persistida + WorkManager + último upload visível + desligar ao perder permissão. **Nunca** importar automaticamente. Não entra sem evidência de que o manual (H3-8) não basta. | 3 dias | H3-6, H3-8 | [H3-9](docs/specs/H3-9-auto-cloud-backup.md) |
 | H3-25 | Seleção de exercícios por nome com resolução determinística | **C** | Exigir IDs exatos do catálogo é atrito: LLMs erram menos nomes do que IDs sintéticos, e o pool completo (H3-22) cresce o prompt. | O prompt passa a aceitar seleção por nome canônico; o backend resolve nome→ID com o índice existente (normalização + fuzzy do `resolve_plan_ids`); nome não resolvível segue o salvamento parcial da H3-22. Contrato de saída não muda (`exerciseId` continua preenchido na resposta). | 1 dia | H3-22 | [H3-25](docs/specs/H3-25-selecao-por-nome.md) (concluída) |
 | H3-26 | Loop do descanso: avisar, ficar visível e contar tempo real | **M** | O timer rola para fora da tela, não avisa quando acaba (sem som/vibração), a tela apaga, não pausa nem estende, morre no processo morto e conta por tick (atrasa em Doze); registrar série custa 2 toques mesmo sem mudar a carga. | Vibração/beep ao zerar (regra por ringer), faixa fixa com Pular/+15 s/Pausar, `keepScreenOn` na sessão, wall-clock com deadline persistido, háptico ao salvar série e botão "Repetir última série" de 1 toque. | 1,5–2 dias | — | [H3-26](docs/specs/H3-26-loop-descanso.md) (concluída) |
 | H3-28 | Home do dia e histórico escaneável | **M** | O treino de hoje fica abaixo da dobra (~700 dp de cards antes), nada marca "hoje", a aba inicial cai no amanhã em dia de descanso, e no histórico a lista filtrada fica ~1 tela abaixo dos filtros. | Card-herói "Hoje" com "Iniciar" direto, badge "Hoje", aba preferindo hoje, ações secundárias compactas, rodapé só sem plano, destrutivo no overflow e chips do histórico logo após o calendário. | 1 dia | — | [H3-28](docs/specs/H3-28-home-do-dia-historico.md) (concluída) |
@@ -261,16 +282,20 @@ casa/peso corporal de ponta a ponta (contrato, fallback, IA e UI).
 **H3-17..H3-20** (MVP do relógio) e **H3-26..H3-39** (loop do descanso, home do
 dia, navegação em pilha, catálogo bilíngue e ajustes) também estão concluídos
 e listados em §4.1.
-H3-4 e H3-9 continuam **Won't now** até priorização explícita.
+**H3-4 ficou fora do roadmap** por decisão do dono em 2026-11-29: o app não
+depende de hospedagem de backend. H3-9 segue **Won't now** até que a validação
+em campo mostre que o backup manual (H3-8) não basta.
 
 ### Roadmap do relógio (Wear OS)
 
 O H2-2 entregou a base: módulo `:wear` no gate, Data Layer celular → relógio
 (`WearWorkoutState`) e comandos do pulso (concluir série, pular descanso,
-finalizar). O MVP do relógio está fechado: H3-17..H3-20 entregos (alvo e
+finalizar). O MVP do relógio está fechado: H3-17..H3-20 entregues (alvo e
 última série, timer de descanso no pulso, corrida/mobilidade e robustez de
-conexão). As specs pendentes do projeto (H3-8, H3-4, H3-9) são detalhes
-futuros do **celular**.
+conexão), ampliados por H4-14..H4-18 e H5-6 (widget/tile, edição no pulso,
+standalone, `START_TODAY` e sync de lote). No celular, H3-8 (SAF) está
+concluída, H3-9 (backup automático) segue **Won't now** e H3-4 (backend na
+nuvem) ficou fora do roadmap.
 
 **MVP do relógio (agora):**
 
@@ -287,12 +312,11 @@ contrato `:protocol` (os campos já existem); a H3-19 exige um campo aditivo
 `ignoreUnknownKeys`. As quatro specs foram escritas em 2026-11-07 a partir de
 [_TEMPLATE.md](docs/specs/_TEMPLATE.md) e estão concluídas.
 
-**Depois do MVP (Won't now — nenhuma entra sem spec aprovada):** tiles,
-complicações e widget; modo standalone (treinar sem o celular por uma sessão
-inteira); editar carga/reps no relógio; métricas de corrida no pulso
-(GPS/ritmo/FC — exigiria as permissões de sensor que a H2-2 explicitamente não
-pede); notificações e watchface. São as melhorias detalhadas que o MVP não
-precisa para ser útil amanhã.
+**Depois do MVP — entregue:** widget/tile (H4-14), edição de carga/reps no
+pulso (H4-15), modo standalone com sincronização de lote (H4-16), GPS/FC e
+resumo de corrida no pulso (H4-17) e `START_TODAY` (H4-18).
+**Ainda fora de escopo (Won't now — exige spec aprovada):** complicações e
+watchface, notificações completas no pulso.
 
 ### Horizon 4 — Paridade de mercado (levantamento 2026-11-14)
 
@@ -375,33 +399,16 @@ precedente H3-7/H3-45).
 
 ## 5. Priorização consolidada (MoSCoW)
 
-| Must Have (agora) | Should Have (próximo) | Could Have (depois) | Won't now |
-|-------------------|-----------------------|---------------------|-----------|
-| **Correções prioritárias: H3-21 ✅ H3-22 ✅ H3-23 ✅ H3-24 ✅ — fila concluída; segue o MVP do relógio** | | | |
-| Fundação de dados (H1-6) ✅ | Registro avulso (H2-5) ✅ | Mobilidade (H2-7) ✅ | |
-| Correções de restauração/backup (H1-7) ✅ | Plano híbrido (H2-6) ✅ | Polimento + animações (H3-2) ✅ | Export CSV/Sheets |
-| Peso/altura (H1-5) ✅ | Descoberta LAN (H2-1) ✅ | Acessibilidade (H3-3) ✅ | Widget/complicação do relógio |
-| Testes de UI/Room (H3-1) ✅ | Wear OS MVP (H2-2) ✅ | Nuvem via SAF (H3-8) | Backup automático (H3-9) |
-| Execução por séries (H1-2) ✅ | Mídia dos exercícios (H1-3) ✅ | Nuvem via SAF (H3-8) | |
-| Perfil no backup (H3-6) ✅ | Sexo opcional no perfil (H3-7) ✅ | | |
-| Correção híbrida por sessão (H3-11) ✅ | Regras de backup do Android (H3-10) ✅ | | |
-| Séries/reps visíveis (H3-12) ✅ | | | |
-| Título varia conforme split (H3-13) ✅ | | | |
-| Múltiplos planos (H3-15) ✅ | Geração complementar (H3-16) ✅ | | |
-| Fechar o MVP do relógio (H3-17–H3-20) | | | |
-| Geração assíncrona (H3-40) — implementado (2026-11-10) | | | |
-| **Horizon 4 — paridade de mercado (2026-11-14): Tier 1 (Must)** | **Tier 2 (Should)** | **Tier 3 (Could)** | **Concluído** |
-| PR e 1RM (H4-1) | Tipos de série (H4-4) | Notas no treino (H4-11) ✅ | Corrida GPS/FC (H4-17) ✅ |
-| Gráficos de progresso (H4-2) | Anilhas/aquecimento (H4-5) ✅ | Aplicar progressão (H4-12) ✅ | |
-| Drill-down por exercício (H4-3) | Supersets (H4-6) ✅ | Streak/relatório (H4-13) ✅ | |
-| | Export CSV/import (H4-7) ✅ | Widget/tile (H4-14) ✅ | |
-| | Peso/medidas (H4-8) ✅ | Wear: editar carga (H4-15) ✅ | |
-| | Health Connect (H4-9) ✅ | Standalone relógio (H4-16) ✅ | |
-| | Programas prontos (H4-10) ✅ | | |
-| **Horizon 5 — backend sob demanda confiável** | | | |
-| Backend remoto HTTPS/token (H3-4) | Deploy sob demanda (H5-3) | Sync multi-dispositivo (H5-5) | |
-| Sync incremental (H5-1) | Diagnóstico operacional (H5-4) | Wear sync robusto (H5-6) | |
-| Job de geração durável (H5-2) | | | |
+| Must (concluído) | Should (concluído) | Could (concluído) | Fora / Won't now |
+|------------------|-------------------|-------------------|------------------|
+| Fundação de dados, restauração e backup (H1-1..H1-7) ✅ | Registro avulso e plano híbrido (H2-5, H2-6) ✅ | Mobilidade e polimento (H2-7, H3-2, H3-3) ✅ | Export CSV/Sheets — **entregue** (H4-7) |
+| Testes, UI, migrações e contrato (H3-1, H1-6) ✅ | Descoberta LAN e Wear MVP (H2-1, H2-2) ✅ | SAF na nuvem do usuário (H3-8) ✅ | Widget/complicação — **entregue** (H4-14) |
+| Correções prioritárias da IA (H3-21..H3-24) ✅ | Mídia, perfil e regras de backup (H1-3, H3-6, H3-7, H3-10) ✅ | Geração complementar (H3-16) ✅ | Backup automático (H3-9) |
+| MVP do relógio e continuidade (H3-17..H3-20, H3-26..H3-31) ✅ | Geração assíncrona (H3-40) e robustez (H3-22, H3-25) ✅ | i18n, distribuição e updater (H3-36..H3-52) ✅ | Complicações/watchface e notificações no pulso |
+| PR, gráficos e drill-down (H4-1..H4-3) ✅ | Tipos de série, anilhas e supersets (H4-4..H4-6) ✅ | Notas, progressão e relatórios (H4-11..H4-13) ✅ | **Backend remoto na nuvem (H3-4) — fora do roadmap: sem hospedagem obrigatória** |
+| Corrida GPS/FC (H4-17) ✅ | CSV, medidas, Health Connect e programas (H4-7..H4-10) ✅ | Widget/tile, edição no pulso, standalone (H4-14..H4-16) ✅ | |
+| Sync incremental e jobs duráveis (H5-1, H5-2) ✅ | Deploy sob demanda e diagnóstico (H5-3, H5-4) ✅ | Sync multi-dispositivo e wear conflitos (H5-5, H5-6) ✅ | |
+| Polimento P0/P1 e revisão antecipada (H6-1, H6-2, H6-6) ✅ | i18n/TalkBack e consistência (H6-3, H6-4) ✅ | Telas de informação, redesenho e gamificação (H6-5, H6-7, H6-8) ✅ | |
 
 ---
 
@@ -410,34 +417,23 @@ precedente H3-7/H3-45).
 ```
 Concluído:  H1-1..H1-7 (core, fundação de dados, restauração/backup) + H2-1..H2-7
             (Wear, download, descoberta LAN, histórico, registro avulso,
-            plano híbrido, mobilidade) + H3-1/H3-2/H3-3/H3-5/H3-6/H3-7/H3-10/
-            H3-11/H3-12/H3-13/H3-15/H3-16 (qualidade, progressão, perfil no
-            backup/sexo, rules do Android ligadas, sessões híbridas por
-            modalidade, volume visível, títulos por split, múltiplos planos na
-            Home e geração complementar) + H3-17/H3-18/H3-19/H3-20 (MVP do relógio: alvo e
-            última série no pulso, timer de descanso, corrida/mobilidade e
-            robustez de conexão) +
-            H3-21/H3-22/H3-23/H3-24 (diagnóstico do
-            fallback, robustez da IA, foco muscular priorizado no principal e
-            mídia do exercício com plano como fonte + catálogo resiliente)
-Agora:      nada pendente no MVP do relógio (H3-17–H3-20 concluídos)
-Depois:     H3-8 (nuvem via SAF) e H3-25 (seleção por nome na geração)
-            concluídas em 2026-11-15
-Qualidade:  H3-4 nuvem/token e H3-9 backup automático (Won't now até priorizar)
-Mercado:    H4-1 (PR/1RM) → H4-2 (gráficos) → H4-3 (drill-down) →
-            H4-4..H4-10 (tipos de série, anilhas/aquecimento, supersets,
-            export/import, peso/medidas, Health Connect, programas prontos) →
-            H4-11..H4-17 (conveniência, relógio e corrida ao vivo) concluídas
+            plano híbrido, mobilidade) + H3-1..H3-59 (qualidade, IA, progressão,
+            perfil, backup, i18n, distribuição, descanso, navegação e relógio) +
+            H4-1..H4-18 (paridade de mercado: PR, gráficos, CSV, medidas,
+            Health Connect, programas, widget, standalone e GPS/FC) +
+            H5-1..H5-6 (sync incremental, jobs duráveis, deploy sob demanda,
+            diagnóstico e multi-dispositivo) +
+            H6-1..H6-8 (polimento UX/UI, redesenho e gamificação)
+Agora:      nada pendente nas filas H1..H6 — ver §9 para o próximo passo
+Fora:       H3-4 (backend na nuvem) — decisão do dono: sem hospedagem obrigatória
+Won't now:  H3-9 (backup automático) e complicações/watchface no relógio
 ```
 
-**Caminho crítico (produto):** H1-6 ✅ → H1-7 ✅ → H2-5 ✅ → H2-1 ✅ → H2-6 ✅ → H2-7 ✅ → H3-5 ✅ → H3-6 ✅ → H3-11 ✅ → H3-12 ✅ → H3-13 ✅ → H3-15 ✅ → H3-16 ✅ → **H3-21 ✅ → H3-22 ✅ → H3-23 ✅ → H3-24 ✅**.
-O elo atual era o **MVP do relógio**: com as correções prioritárias
-H3-21/H3-22/H3-23/H3-24 entregues (diagnóstico + robustez da IA + foco
-priorizado no principal + mídia do exercício) e H3-17 ✅ → H3-18 ✅ → H3-19 ✅ →
-H3-20 ✅ concluídos, o MVP do relógio está fechado.
-O elo de **qualidade/plataforma** estava em **H3-10** (concluída): com as rules
-do Android ligadas e o nome do banco conferido por teste, o backup de plataforma
-deixou de ser um caminho não escolhido — e a H3-4 perdeu seu pré-requisito.
+**Caminho crítico (produto):** H1-6 ✅ → H1-7 ✅ → H2-5 ✅ → H2-1 ✅ → H2-6 ✅ → H2-7 ✅ → H3-5 ✅ → H3-6 ✅ → H3-11 ✅ → H3-16 ✅ → H3-21 ✅ → H3-22 ✅ → H3-24 ✅ → H3-40 ✅ → H4-1 ✅ → H4-8 ✅ → H4-16 ✅ → H4-17 ✅ → H5-1 ✅ → H6-1 ✅ → H6-7 ✅ → H6-8 ✅.
+Todas as frentes do produto estão fechadas. O eixo que orienta o próximo passo
+não é hospedagem: é **local-first, offline e backend só sob demanda**. A
+infraestrutura opcional (instância privada, token) está documentada em
+`docs/DEPLOY-ON-DEMAND.md` e não é dependência do app.
 O gate (`./scripts/verify.sh`) roda em todo commit e, desde H3-1, também enxerga
 UI (Compose no Robolectric), Room em memória, migração e o contrato app↔backend;
 os testes instrumentados compilam no gate e rodam fora dele com
@@ -460,7 +456,7 @@ os testes instrumentados compilam no gate e rodam fora dele com
 
 | Risco | Prob. | Impacto | Mitigação |
 |-------|-------|---------|-----------|
-| `deviceId` não é autenticação | Média | Alto | Tratar como backup pessoal; não expor backend público sem token (H3-4) |
+| `deviceId` não é autenticação | Média | Alto | `deviceId` é só restore; o app não depende de backend hospedado. Se uma instância privada for exposta, use o token opcional em `back/app/auth.py` (fora do roadmap) |
 | Migração Room apagar dados | Alta | Alto | H1-6: migração real + teste 1→2; remover `fallbackToDestructiveMigration` |
 | SenseNova muda API/limite | Baixa | Médio | Backend agnóstico (OpenAI-compatible); fallback local em 1 commit |
 | Catálogo não cobre corrida/natação | Alta | Médio | Templates locais para corrida; natação como registro (H2-5/H2-6) |
@@ -473,78 +469,45 @@ os testes instrumentados compilam no gate e rodam fora dele com
 | Perfil (peso/altura) fora do backup — restaurar apaga o perfil | Baixa | Médio | **Mitigado em H3-6:** `BackupProfile` no `schemaVersion` 3; v1/v2 importados sem limpar o que o arquivo não contém |
 | Arquivo de backup passa a conter dados pessoais (peso/altura/sexo) | Média | Médio | Texto de Ajustes que avisa antes de exportar/compartilhar (H3-6), `MANUAL.md` §7 com os três campos que saem do aparelho (H3-7) e H3-10, que mantém o auto-backup do Android fora do caminho até haver policy explícita |
 | Sexo vira regra determinística ou prescrição médica | Baixa | Alto | H3-7: campo opcional só no prompt; `profile_adjustments`/`suggest_initial_load` não recebem `sex` e `test_sexo_ignorado_no_plano_local` quebra se alguém ligar os dois |
-| Backup automático do Android sem política | Alta | Médio | **Mitigado em H3-10:** rules referenciadas no manifest, nomes conferidos por teste (`BackupRulesTest`) contra as constantes de `AppDatabase`/`AppPreferences` e política explícita antes de a H3-4 existir |
+| Backup automático do Android sem política | Alta | Médio | **Mitigado em H3-10:** rules referenciadas no manifest, nomes conferidos por teste (`BackupRulesTest`) contra as constantes de `AppDatabase`/`AppPreferences` e política explícita de exclusão |
 | Health Connect exige permissões novas e revisão do Play | Média | Médio | H4-9: escopo restrito a ler peso/passos e escrever treino, tudo on-device; sem conta e sem backend |
 | GPS/FC na corrida quebra a promessa de privacidade | Média | Médio | H4-17 pede localização só ao ativar rastreamento; negado mantém o registro manual e `MANUAL.md` §7 documenta |
 
 ---
 
-## 9. Próximo passo imediato
+## 9. Próximo passo imediato (atualizado em 2026-11-29)
 
-Horizons 1 e 2 estão concluídos (H1-1..H1-7, H2-1..H2-7). Na sequência, H3-1..H3-3,
-H3-5..H3-7, H3-10..H3-13, H3-15 e H3-16 também estão entregues: qualidade/testes,
-progressão, perfil completo no backup (peso/altura/sexo), rules de backup do
-Android ligadas com política explícita, geração híbrida por sessão
-com abas, volume (`sets × reps`) visível nos cards, título de força por split,
-múltiplos planos coexistindo na Home e geração complementar com foco exclusivo e
-casa/peso corporal.
+**Fila zerada.** Horizons 1..6 estão concluídos e listados em §4.1:
+H1-1..H1-7 (core, dados, restauração/backup), H2-1..H2-7 (Wear, LAN, histórico,
+híbrido, mobilidade), H3-1..H3-59 (qualidade, IA, progressão, i18n,
+distribuição, relógio e loop de treino), H4-1..H4-18 (paridade de mercado, GPS
+e corrida), H5-1..H5-6 (sync incremental, jobs duráveis e diagnóstico) e
+H6-1..H6-8 (polimento UX/UI, redesenho e gamificação).
 
-**Agora (Must — MVP do relógio):** **H3-17** (alvo de reps e última série no
-pulso), **H3-18** (timer de descanso contando no relógio), **H3-19**
-(corrida/mobilidade com tela coerente) e **H3-20** (selo de conexão, debounce e
-fila offline real) estão **concluídas** e listadas em §4.1
-([H3-17](docs/specs/H3-17-alvo-reps-ultima-serie-pulso.md),
-[H3-18](docs/specs/H3-18-timer-descanso-pulso.md),
-[H3-19](docs/specs/H3-19-corrida-mobilidade-relogio.md) e
-[H3-20](docs/specs/H3-20-robustez-conexao-relogio.md)); o MVP do relógio está
-fechado.
-**Implementado pelo dono (2026-11-10):** **H3-40** (geração assíncrona — pedir o
-treino, sair do app e receber pronto ao voltar; [spec](docs/specs/H3-40-geracao-assincrona.md))
-nasceu do uso real: a IA quase sempre estoura os 80 s e entrega fallback.
-Aguarda aprovação; a ordem de execução frente ao MVP do relógio é decisão do
-dono na aprovação.
-**Correções prioritárias concluídas:** H3-21 (diagnóstico do fallback da IA),
-H3-22 (robustez da geração por IA), H3-23 (foco muscular no plano principal) e
-H3-24 (imagens e descrição do exercício vindas do plano + catálogo resiliente;
-substitui a H3-14) — todas listadas em §4.1.
-**Could concluídas (2026-11-15):** **H3-8** (feedback de leitura do SAF +
-texto de ajuda — a validação com provedores reais segue manual).
-**Facilitação de distribuição:** **H3-48** (assinatura estável — causa raiz do
-"desinstalar para atualizar") e **H3-51** (updater in-app) estão **concluídas**
-**H3-50** (Obtainium, docs) e **H3-49** (instalação por script, celular e
-relógio — com 2 bugs do `install-wear.sh` corrigidos na validação) estão
-**concluídas** e listadas em §4.1.
-**Numeração única (2026-11-15):** `scripts/version.sh` é a fonte única de
-`versionCode` (minutos desde 2020-01-01) e `versionName`
-(`version.properties`, hoje `1.5.1`), usada pelo CI e pelo build local — antes
-o release usava `run_number` (166) e o local o contador de commits (228), o que
-fazia o updater dizer "já atualizado" e o install do release falhar com
-`INSTALL_FAILED_VERSION_DOWNGRADE`.
-**Won't now:** H3-4 (backend na nuvem com token — pré-requisito H3-10 já
-cumprido), H3-9 (backup automático) e as funções futuras do relógio
-(tiles/complicação, standalone, edição no pulso, métricas de corrida).
+**O que não é próximo passo:** hospedar backend. Em 2026-11-29 o dono decidiu
+que **H3-4 (backend na nuvem com token) fica fora do roadmap** — expor o app a
+uma hospedagem contraria o eixo do produto: **funcionar sem backend, offline
+first e com backend sob demanda**. O mecanismo de token em `back/app/auth.py`
+continua disponível apenas para quem optar por uma instância privada; ver
+[docs/DEPLOY-ON-DEMAND.md](docs/DEPLOY-ON-DEMAND.md). Não há plano de migrar
+dados locais para nuvem nem de exigir conexão para o core.
 
-**Horizon 4 — paridade de mercado (levantamento 2026-11-14):** a fila nova
-prioriza o que usa dado existente e ativa campo morto. **Must:** **H4-1**
-(PR/1RM) está **concluída** (2026-11-15, gate verde) e listada em §4.1;
-**H4-2** (gráficos de progresso) está **concluída** (2026-11-15, gate verde) e
-listada em §4.1; **H4-3** (histórico por exercício) está **concluída**
-(2026-11-15, gate verde) e listada em §4.1. **Should:** **H4-4** (tipos de
-série) está **concluída** (2026-11-15, gate verde) e listada em §4.1;
-**H4-5** (anilhas/aquecimento), **H4-6** (supersets), **H4-7** (export/import CSV),
-**H4-8** (peso/medidas), **H4-9** (Health Connect) e **H4-10** (programas prontos
-offline) estão **concluídas** (2026-11-15, gate verde) e listadas em §4.1.
-**Could:** **H4-11** (notas), **H4-12** (aplicar progressão), **H4-13**
-(streak/relatório), **H4-14** (widget/tile), **H4-15** (editar carga no pulso) e
-**H4-16** (standalone do relógio) estão **concluídas** (2026-11-15/16, gate
-verde) e listadas em §4.1. **H4-17** (corrida com GPS/FC/intervalados) foi
-aprovada e concluída em 2026-11-18. Com isso, toda a fila H4 está concluída.
+**Numeração única:** `scripts/version.sh` é a fonte única de `versionCode`
+(minutos desde 2020-01-01) e `versionName` (`version.properties`, hoje
+`1.17.0`), usada pelo CI e pelo build local.
 
-Fila H4 encerrada em 2026-11-18: as specs acima foram aprovadas e concluídas
-com gate verde. Para
-iniciar qualquer item, leia a spec em [docs/specs/](docs/specs/); se estiver
-pendente, ajuste a partir de [docs/specs/_TEMPLATE.md](docs/specs/_TEMPLATE.md) e
-confirme antes de implementar.
+**Direção dos próximos horizontes — dentro do eixo local-first:**
+
+| Ordem | Frente | O que é | Gate de entrada |
+|---|---|---|---|
+| 1 | Validação em campo | Smoke real dos fluxos que o gate JVM não cobre: SAF com Drive/OneDrive/Dropbox (H3-8), GPS/FC reais (H4-17), Health Connect com dados reais (H4-9), standalone sem celular (H4-16), migração 1→10 com banco carregado, descanso em Doze com notificação (H3-26/H3-58) | Checklist em `docs/MANUAL.md`; cada falha vira `fix:` com teste |
+| 2 | ~~Observabilidade local da geração~~ | **Entregue como H7-1**: taxa de fallback e latência (p50/p90) dos últimos 30 dias, calculadas no aparelho; sem rede, sem ID e sem prompt, mantendo custo R$ 0 | [H7-1](docs/specs/H7-1-observabilidade-local-geracao.md) — aprovada e concluída em 2026-11-29 |
+| 3 | H3-9 — backup automático | Só se a validação em campo mostrar que o export manual não basta | Revisar spec existente e aprovar; nunca importar automaticamente |
+
+Nenhum item entra em implementação sem spec aprovada e sem gate verde
+(`./scripts/verify.sh`). Para começar qualquer um, leia a spec em
+[docs/specs/](docs/specs/); se estiver pendente, ajuste a partir de
+[_TEMPLATE.md](docs/specs/_TEMPLATE.md) e confirme antes de implementar.
 
 ---
 
@@ -568,7 +531,7 @@ confirme antes de implementar.
 - [H3-1 — Testes de UI, Room e contrato](docs/specs/H3-1-ui-instrumented-tests.md) — concluída
 - [H3-2 — Polimento visual](docs/specs/H3-2-visual-polish.md) — concluída
 - [H3-3 — Acessibilidade](docs/specs/H3-3-accessibility.md) — concluída
-- [H3-4 — Backend na nuvem com token](docs/specs/H3-4-cloud-backend.md) — pronta para implementar
+- [H3-4 — Backend na nuvem com token](docs/specs/H3-4-cloud-backend.md) — fora do roadmap (mecanismo opcional de instância privada, 2026-11-29)
 - [H3-5 — Progressão de carga](docs/specs/H3-5-progression.md) — concluída
 - [H3-6 — Perfil no backup e guarda de tamanho](docs/specs/H3-6-profile-in-backup.md) — concluída
 - [H3-7 — Sexo opcional no perfil](docs/specs/H3-7-profile-sex.md) — concluída
@@ -598,7 +561,7 @@ confirme antes de implementar.
 - [H3-31 — Estado sobrevive a rotação e processo](docs/specs/H3-31-estado-sobrevive.md) — concluída (`rememberSaveable`/`Saver` nos formulários, mobilidade no ViewModel com transição de 5 s, alvo do plano e km na corrida)
 - [H3-32 — Componentes e consistência visual](docs/specs/H3-32-componentes-consistencia.md) — concluída (`BusyButton`, `StatusText`, ícones, `ExerciseImage` resiliente, mídia de alongamento e troca do ícone do app na mesma spec)
 - [H3-33 — Tema, motion e formatação](docs/specs/H3-33-tema-motion-formatters.md) — concluída (`values-night`, dynamic color, Motion dirigido por spec, formatadores com locale fixo)
-- [H3-34 — Acessibilidade dinâmica e contraste real](docs/specs/H3-34-acessibilidade-dinamica.md) — implementada (gate verde; spec ainda `pendente de aprovação`)
+- [H3-34 — Acessibilidade dinâmica e contraste real](docs/specs/H3-34-acessibilidade-dinamica.md) — concluída (spec aprovada em 2026-11-29; gate verde)
 - [H3-35 — Ajustes organizados e copy do usuário](docs/specs/H3-35-ajustes-copy.md) — concluída (seções colapsáveis, AlertDialog no import, 5 km em mm:ss, shortcut)
 - [H3-36 — Catálogo bilíngue PT/EN](docs/specs/H3-36-catalogo-bilingue.md) — concluída (`namePt`/`instructionsPt` aditivos via script validado, `GenerateRequest.language` ausente ⇒ `en`, mismatch duplo EN/PT, mídia do app por idioma)
 - [H3-37 — Idioma do app (PT/EN) com seletor](docs/specs/H3-37-idioma-app.md) — concluída (strings em `values/` + `values-en/`, per-app locale com seletor em Ajustes, `StringParityTest`)
@@ -624,6 +587,7 @@ confirme antes de implementar.
 - [H3-57 — Predictive back (Android 14) na pilha de navegação](docs/specs/H3-57-predictive-back.md) — concluída (2026-11-14) (`enableOnBackInvokedCallback` no manifest + `PredictiveBackHandler` na pilha com fallback clássico < API 33; gesto cancelado não navega)
 - [H3-58 — Notificação do fim do descanso em segundo plano](docs/specs/H3-58-notificacao-descanso-background.md) — concluída (2026-11-14) (`RestNotifier` com canal `rest_timer` e política pura testada; `POST_NOTIFICATIONS` pedida quando um descanso começa; notificação posta ao ir para background, vira "concluído" ao zerar e cancela ao voltar/pular/pausar; ação "Pular descanso" reusa o fluxo da tela)
 - [H3-59 — Wear: i18n completa e TalkBack](docs/specs/H3-59-wear-i18n-talkback.md) — concluída (2026-11-14) (`values-en` no relógio com paridade PT/EN coberta por `WearStringParityTest`; literais de `WorkoutWearActivity` movidos para recursos com placeholders posicionais; `contentDescription` nos botões e nos estados de conexão e descanso)
+- [H7-1 — Observabilidade local da geração](docs/specs/H7-1-observabilidade-local-geracao.md) — concluída (2026-11-29; janela de 30 dias/teto de 200 eventos em prefs, p50/p90 e taxa de fallback exibidos em Ajustes; sem rede, ID ou prompt)
 
 **Horizon 4 — versão 1.5.0 (H4-1..H4-17):** specs criadas em 2026-11-14;
 **H4-1..H4-16 concluídas em 2026-11-15/16** e **H4-17 concluída em
@@ -648,23 +612,46 @@ confirme antes de implementar.
 - [H4-17 — Corrida com GPS, FC e intervalados](docs/specs/H4-17-corrida-gps-fc.md) — concluída (2026-11-18; GPS opt-in, FC pelo Health Connect, intervalos por tempo e resumo no relógio)
 - [H4-18 — Iniciar o treino de hoje pelo relógio](docs/specs/H4-18-iniciar-treino-pelo-relogio.md) — concluída (2026-11-18; `START_TODAY` inicia treino, respeita sessão ativa e responde idle em descanso; depende da correção do canal wear entregue em 2026-11-18)
 
-### Horizon 5 — Backend sob demanda confiável
+**Horizon 5 — backend sob demanda (H5-1..H5-6):** specs aprovadas e
+implementação concluída em 2026-11-18; H3-4 ficou fora do roadmap em 2026-11-29.
 
-**Ordem obrigatória:** H3-4 -> H5-1 -> H5-2 -> H5-3 -> H5-4 -> H5-5 -> H5-6.
-Acesso remoto seguro precede otimização, porque o core só permanece local-first
-se o backend puder ficar desligado sem perder geração ou dados.
+- [H5-1 — Sync incremental e idempotente](docs/specs/H5-1-sync-incremental.md) — concluída (outbox persistente, mutações, cursor e tombstones)
+- [H5-2 — Geração assíncrona durável](docs/specs/H5-2-generation-job-duravel.md) — concluída (lease/worker no backend, recovery no startup)
+- [H5-3 — Deploy do backend sob demanda](docs/specs/H5-3-deploy-backend-sob-demanda.md) — concluída (wake/sleep, health redigido e SQLite persistente; instância privada é opcional)
+- [H5-4 — Diagnóstico operacional](docs/specs/H5-4-diagnostico-operacional.md) — concluída (endpoint redigido e card copiável no app)
+- [H5-5 — Sync multi-dispositivo sem conta](docs/specs/H5-5-sync-multiplos-dispositivos.md) — concluída (segredo de 128 bits, namespace isolado e revogação)
+- [H5-6 — Wear sync robusto e conflitos](docs/specs/H5-6-wear-sync-multidispositivo.md) — concluída (`clientSetId` + revisão/origem e rejeição de finalização concorrente)
+
+**Horizon 6 — polimento UX/UI (H6-1..H6-8):** fila fechada em 2026-11-29.
+
+- [H6-1 — Correções de função morta na UI](docs/specs/H6-1-correcoes-funcao-morta-ui.md) — concluída
+- [H6-2 — Loop de execução polido](docs/specs/H6-2-loop-execucao-polimento.md) — concluída
+- [H6-3 — i18n e TalkBack completos](docs/specs/H6-3-i18n-talkback-completos.md) — concluída
+- [H6-4 — Consistência visual e componentes](docs/specs/H6-4-consistencia-visual-componentes.md) — concluída
+- [H6-5 — Telas de informação polidas](docs/specs/H6-5-telas-informacao-polimento.md) — concluída
+- [H6-6 — Revisão antecipada do plano](docs/specs/H6-6-revisao-antecipada-plano.md) — concluída
+- [H6-7 — Modernização visual](docs/specs/H6-7-modernizacao-visual.md) — concluída
+- [H6-8 — Gamificação: badges, XP e níveis](docs/specs/H6-8-gamificacao-badges-xp-niveis.md) — concluída
+
+### Horizon 5 — Backend sob demanda confiável (concluído)
+
+Fila H5-1..H5-6 concluída. O objetivo nunca foi hospedar o app, e sim garantir
+que o backend **possa ficar desligado** sem perder geração, dados ou sync quando
+ele volta. H3-4 ficou fora do roadmap em 2026-11-29: expor uma instância é uma
+escolha operacional opcional, documentada em `docs/DEPLOY-ON-DEMAND.md`, não um
+horizonte de produto. Nada aqui torna rede ou nuvem requisito do core.
 
 | ID | Item | MoSCoW | Problema | Solução prevista | Esforço | Depende de | Spec |
 |----|------|--------|----------|------------------|---------|------------|------|
-| H3-4 | Backend remoto HTTPS com token | **M** | O app pode usar LAN, mas não existe uma configuração segura consolidada para fora de casa. | URL remota separada da LAN, HTTPS obrigatório, Bearer token e fallback seguro. | 1–2 dias | H1-4 | [H3-4](docs/specs/H3-4-cloud-backend.md) |
+| H3-4 | Backend remoto HTTPS com token | **Fora do roadmap** | — | Mecanismo opcional já entregue (`back/app/auth.py`, `BackendAuth.kt`) para expor uma instância privada com segurança; sem hospedagem obrigatória e sem migração automática de dados. | — | — | [H3-4](docs/specs/H3-4-cloud-backend.md) |
 | H5-1 | Sync incremental e idempotente | **M** | Sync atual envia snapshots e repõe dados em massa. | Outbox persistente, mutações, cursor, tombstones e revisão determinística por entidade. | 4–6 dias | H1-6, H3-15 | [H5-1](docs/specs/H5-1-sync-incremental.md) (concluída em 2026-11-18) |
 | H5-2 | Geração assíncrona durável | **M** | O SQLite já guarda estados, mas reinício pode perder a execução em memória e não retoma jobs de forma determinística. | Lease/worker leve no próprio backend, recovery no startup e retry limitado sem fila externa. | 2–3 dias | H3-40 | [H5-2](docs/specs/H5-2-generation-job-duravel.md) (concluída em 2026-11-18) |
-| H5-3 | Deploy do backend sob demanda | **S** | Não existe operação única e verificável para ligar/desligar instâncias pessoais. | Guia e configuração de Oracle/Codespaces/Cloudflare/Tailscale, backup persistente e health seguro. | 1–2 dias | H3-4 | [H5-3](docs/specs/H5-3-deploy-backend-sob-demanda.md) (concluída em 2026-11-18) |
+| H5-3 | Deploy do backend sob demanda | **S** | Não existe operação única e verificável para ligar/desligar instâncias pessoais. | Guia e configuração de wake/sleep com backup persistente e health seguro; instância privada é opcional. | 1–2 dias | — | [H5-3](docs/specs/H5-3-deploy-backend-sob-demanda.md) (concluída em 2026-11-18) |
 | H5-4 | Diagnóstico operacional | **S** | Falhas de rede, sync e geração aparecem sem causa técnica suficiente e sem estado agregado. | Endpoint autenticado redigido, card no app e diagnóstico copiável sem IDs ou segredos. | 1–2 dias | H3-29, H3-40 | [H5-4](docs/specs/H5-4-diagnostico-operacional.md) (concluída em 2026-11-18) |
-| H5-5 | Sync multi-dispositivo sem conta | **C** | `deviceId` identifica restore, mas não representa um espaço seguro compartilhado. | Espaço local no app com segredo de 128 bits, namespace isolado no backend e revogação. | 3–5 dias | H3-4, H5-1 | [H5-5](docs/specs/H5-5-sync-multiplos-dispositivos.md) (concluída em 2026-11-18) |
+| H5-5 | Sync multi-dispositivo sem conta | **C** | `deviceId` identifica restore, mas não representa um espaço seguro compartilhado. | Espaço local no app com segredo de 128 bits, namespace isolado no backend e revogação. | 3–5 dias | H5-1 | [H5-5](docs/specs/H5-5-sync-multiplos-dispositivos.md) (concluída em 2026-11-18) |
 | H5-6 | Wear sync robusto e conflitos | **C** | Standalone já transmite lotes, mas falta reconciliar revisões e edição concorrente. | `clientSetId` + revisão/origem, confirmação persistente e rejeição de finalização concorrente. | 2–4 dias | H4-16, H5-1 | [H5-6](docs/specs/H5-6-wear-sync-multidispositivo.md) (concluída em 2026-11-18) |
 
-Nenhum H5 entra em implementação sem spec aprovada e sem gate verde.
+H5 está concluído com gate verde. Nenhum item novo entra sem spec aprovada e sem gate verde.
 
 ### Horizon 6 — Polimento UX/UI (auditoria 2026-11-18)
 
@@ -685,8 +672,9 @@ implementação sem aprovação.
 | H6-7 | Modernização visual: escuro + energético, redesenho completo | **S** | decisão do dono; 5 fases com gate | [H6-7](docs/specs/H6-7-modernizacao-visual.md) (concluída) |
 | H6-8 | Gamificação: badges, XP e níveis | **S** | Tela própria de progresso com nível, barra de XP e catálogo de badges (primeiro treino, streak, recordes, modalidades) | [H6-8](docs/specs/H6-8-gamificacao-badges-xp-niveis.md) — concluída em 2026-11-21 |
 
-Ordem proposta: H6-1 → H6-2 → H6-3 → H6-4 → H6-5 → H6-6 → H6-7 → H6-8 (H6-7 por
-último para não redesenhar o que H6-2/4/5 ainda mexem; H6-8 é independente).
+Ordem executada: H6-1 → H6-2 → H6-3 → H6-4 → H6-5 → H6-6 → H6-7 → H6-8 (H6-7 por
+último para não redesenhar o que H6-2/4/5 mexiam; H6-8 é independente). Fila
+fechada em 2026-11-29, com gate verde.
 
 Um item sem spec não entra em execução. A spec é o contrato que impede um modelo
 mais simples de "compilar verde e entregar a coisa errada".

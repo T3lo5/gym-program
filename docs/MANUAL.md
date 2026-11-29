@@ -1,6 +1,6 @@
 # Manual de Utilização — Treinos App
 
-**Versão do manual:** 1.2 — 04/11/2026<br>
+**Versão do manual:** 1.4 — 29/11/2026<br>
 **Público:** qualquer pessoa que queira instalar o app ou rodar o backend localmente.
 
 Este manual explica, passo a passo:
@@ -32,19 +32,21 @@ já funciona nesta versão:
 | Card de geração pendente na Home (Atualizar/Cancelar/Tentar de novo/Descartar) | ✅ Funciona |
 | Sincronização manual app → backend | ✅ Funciona pelo botão **Sincronizar agora** |
 | Restauração do backend por `deviceId` | ✅ Funciona pelo botão **Restaurar do backend** |
-| Backup JSON manual | 🟡 Lógica pronta; botões de exportar/importar em correção (H1-7) |
+| Backup JSON manual | ✅ Exportar/importar com pré-visualização, confirmação e nuvem do usuário via SAF (H1-4/H1-7/H3-8) |
 | Sugestão de carga e alerta de revisão | ✅ Funciona sem internet, calculado no aparelho (H3-5) |
-| Módulo Wear OS | ✅ MVP (H2-2), APK separado `wear.apk` |
+| Módulo Wear OS | ✅ Core fechado: estado, descanso, edição de carga, standalone e corrida (H2-2, H3-17..H3-20, H4-14..H4-18), APK separado `wear.apk` |
+| Histórico, gráficos, medidas e gamificação | ✅ Funcionam só com os dados do aparelho (H4-1..H4-3, H4-8, H6-8) |
+| Observabilidade da geração em Ajustes | ✅ Taxa de fallback e latência p50/p90 dos últimos 30 dias, calculadas no aparelho — sem rede, ID ou prompt (H7-1) |
 
-> **Resumo:** o app já cria treinos, executa o treino, registra as séries no
-> SQLite do aparelho e mostra o histórico. O backend é chamado **somente**
-> quando você gera um treino novo ou toca em **Sincronizar**. A geração
-> devolve o plano e a data em que ele deve ser revisto; se a IA não estiver
-> disponível, o backend monta um plano válido com o catálogo local. O detalhe
-> de cada exercício mostra imagem e instruções mesmo sem baixar o catálogo —
-> a mídia vem no plano e fica gravada no banco do aparelho (H3-24). A lógica
-> de backup JSON existe; a ligação dos botões de exportar/importar é concluída
-> em H1-7.
+> **Resumo:** o app funciona **sem backend, sem conta e sem internet**. Cria
+> treinos (inclusive pelos 4 programas prontos, 100% locais), executa o treino,
+> registra séries no SQLite do aparelho, mostra histórico, gráficos, medidas e
+> gamificação, e funciona no relógio. O backend é chamado **somente** quando
+> você pede geração com IA ou toca em **Sincronizar** — e pode ficar desligado
+> o resto do tempo. Se a IA não estiver disponível, o app/backend monta um plano
+> válido com o catálogo local. Imagens e instruções vêm no plano e ficam no
+> banco do aparelho (H3-24). Exportar/importar backup e SAF na nuvem do usuário
+> estão ligados e testados (H1-7/H3-8).
 
 ---
 
@@ -66,25 +68,30 @@ já funciona nesta versão:
 
 ## 1. Visão geral
 
-O projeto tem duas partes:
+O core roda inteiro no aparelho. Backend e IA são opcionais e sob demanda:
 
 ```text
-┌──────────────────────┐        HTTP         ┌──────────────────────────┐
-│  Celular Android     │  ───────────────►   │  Backend no seu PC       │
-│  (APK Treinos)       │                     │  FastAPI + Python        │
-└──────────────────────┘                     └────────────┬─────────────┘
-                                                          │ HTTPS
-                                                          ▼
-                                             ┌──────────────────────────┐
-                                             │  API SenseNova (IA)      │
-                                             └──────────────────────────┘
+┌──────────────────────────────────────────────┐
+│  Celular Android (APK Treinos) + Wear OS     │
+│  Room/SQLite: plano, séries, medidas, PR     │
+│  Programas prontos e fallback: 100% offline  │
+└───────────────────────────────┬──────────────────────────────┘
+                                                                                         │ somente quando você pede
+                                                                            │ geração com IA / sincronizar
+                                                                            ▼
+                                            ┌──────────────────────────┐     ┌──────────────────────────┐
+│  Backend (opcional)      │     │  API SenseNova (IA)      │
+│  FastAPI no seu PC/LAN   │ ──► │  chave só no backend     │
+└──────────────────────────┘     └──────────────────────────┘
 ```
 
-- **App Android (front):** aplicativo que você instala no celular.
-- **Backend (back):** programa que roda no seu computador. Ele guarda o
-  catálogo com 876 exercícios e conversa com a IA quando você pede um treino.
-- **SenseNova:** serviço externo de inteligência artificial usado para gerar
-  treinos. Precisa de uma chave de API e de internet.
+- **App Android/Wear (front):** o que você instala. Treina, registra, mostra
+  histórico, gráficos, medidas e gamificação sem rede, sem conta e sem backend.
+- **Backend (back):** opcional. Roda no seu computador (ou numa instância
+  privada ligada só quando necessário). Guarda o catálogo e conversa com a IA
+  quando você pede um treino; pode ficar desligado o resto do tempo.
+- **SenseNova:** serviço externo usado só na geração com IA. Precisa de chave e
+  internet; se falhar, o app segue com o fallback local.
 
 ### O que você precisa instalar?
 
@@ -175,7 +182,7 @@ Checklist mínimo:
 |---|---|---|
 | Sistema | Android 8.0 (API 26) | Android 10 ou superior |
 | Espaço livre | ~30 MB | ~100 MB |
-| Internet | Para baixar e atualizar | Para gerar treino com IA e sincronizar/restaurar |
+| Internet | Não precisa para treinar | Só para geração com IA, sincronizar/restaurar e atualizar o APK |
 | Conta | Não precisa | — |
 | Root | Não precisa | — |
 
@@ -477,14 +484,11 @@ Na tela inicial, toque em **Ajustes**.
 
 **Sincronizar agora:**
 
-- O app monta um snapshot com **todos os planos, treinos e séries** locais.
-- Envia para `POST /v1/sync` no backend.
-- O backend grava tudo no SQLite dele (`back/data/treinos.db`).
-- A resposta mostra quantos planos, treinos e séries foram recebidos.
-- A data do último envio aparece na tela.
-
-O envio **nunca é automático**: enquanto você não tocar em **Sincronizar
-agora**, o banco do backend não recebe nenhum dado do app.
+- O app envia **apenas as mudanças locais** desde o último envio (outbox
+  persistente), com cursor e identificador de mutação para não duplicar.
+- Exclusões viajam como tombstone; revisões são determinísticas por entidade.
+- O envio é **explícito**: nada sai do aparelho sem você tocar em **Sincronizar
+  agora** (H5-1). Falha de rede não apaga planos, sessões nem medidas locais.
 
 **Restaurar do backend e backup JSON:**
 
@@ -513,7 +517,9 @@ Sem backend ou sem rede, o app continua:
 - gravando séries no SQLite;
 - mostrando o histórico.
 
-Ficam indisponíveis apenas **gerar um treino novo** e **sincronizar**.
+Continuam disponíveis os **programas prontos** (PPL, 5-3-1, GZCLP e PHUL) e o
+fallback local de geração. Só ficam indisponíveis a **geração com IA**, a
+**revisão com IA** e a **sincronização** — todas sob demanda.
 
 ### 3.4 Atualizar o app
 

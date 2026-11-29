@@ -5,17 +5,20 @@
 | Campo | Valor |
 |---|---|
 | Item do roadmap | `H3-4` |
-| MoSCoW | `M` |
-| Versão alvo | `Horizon 5` |
-| Spec aprovada em | `pendente de aprovação` (aprovação original: `2026-11-03`; revisão: `2026-11-18`) |
-| Implementação | `pendente` |
-| Depende de | H1-4 (backup local) e H5-1 (sync remoto seguro) |
+| MoSCoW | `Fora do roadmap` (decisão do dono em 2026-11-29) |
+| Versão alvo | — |
+| Spec aprovada em | `2026-11-03` (original) / `2026-11-18` (revisão de token) |
+| Implementação | `mecanismo opcional entregue` — não é dependência do app |
+| Depende de | nada; o core roda sem backend |
 
 ## Objetivo
 
-Permitir usar o backend fora de casa (Oracle Always Free/Codespaces +
-Cloudflare Tunnel) com um token explícito, sem transformar o `deviceId` em
-autenticação nem expor os dados a quem descobrir a URL.
+Manter, **como opção de exposição segura de uma instância privada**, o token
+Bearer e a seleção de URL remota. O app não depende de hospedagem: treinar,
+registrar, consultar histórico e usar o relógio funcionam offline. Hospedar o
+backend foge do eixo do produto; ver `docs/DEPLOY-ON-DEMAND.md` para o uso
+sob demanda. O `deviceId` continua sendo identificador de restore, nunca
+credencial.
 
 ## Fora de escopo
 

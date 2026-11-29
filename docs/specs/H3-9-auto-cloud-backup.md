@@ -6,23 +6,25 @@
 |---|---|
 | Item do roadmap | `H3-9` |
 | MoSCoW | `W` |
-| Spec aprovada em | `pendente` (proposta de 2026-11-05 — **não** priorizar antes da H3-8) |
-| Implementação | `pendente` |
-| Depende de | H3-6, H3-8 |
+| Spec aprovada em | `pendente` (proposta de 2026-11-05; reavaliada em 2026-11-29 — segue **Won't now**) |
+| Implementação | `pendente` (não priorizada) |
+| Depende de | H3-6, H3-8 (ambas concluídas) |
 
 ## Objetivo
 
 Depois de o usuário escolher um arquivo de destino, o app reenvia o backup quando
-os dados mudam, sem ele precisar abrir o seletor de novo.
+os dados mudam, sem ele precisar abrir o seletor de novo. **Não entra** no caminho
+principal: o backup manual (H3-8) já cobre o fluxo e o core permanece offline.
 
 ## Por que está em "W" e não em "C"
 
-Nada disso existe hoje, e cada peça é uma decisão nova: nenhuma URI é persistível
-(`takePersistableUriPermission` tem **zero** ocorrências em `app/src`), não há
-WorkManager/JobService/sync adapter no app do celular, e as dependências de work
-só aparecem como *version variable* sem uso no `build.gradle.kts` raiz. Automaticidade
-em destino de terceiro é o ponto em que um app offline-first começa a acumular
-falhas silenciosas. Só vale a pena se H3-8 provar que o manual não basta.
+H3-8 está concluída e validada no seletor do sistema, mas nada aqui existe:
+nenhuma URI é persistível (`takePersistableUriPermission` não é usada no app),
+não há WorkManager/JobService/sync adapter, e as dependências de work só aparecem
+como *version variable* sem uso no `build.gradle.kts` raiz. Automaticidade em
+destino de terceiro é o ponto em que um app offline-first começa a acumular
+falhas silenciosas. Só entra se a validação em campo mostrar que o manual não
+basta — com spec aprovada e teste.
 
 ## Fora de escopo
 

@@ -58,6 +58,7 @@ import com.treinos.app.R
 import com.treinos.app.data.backup.BackupPreview
 import com.treinos.app.data.csv.CsvImportState
 import com.treinos.app.data.discovery.DiscoveredBackend
+import com.treinos.app.data.GenerationStatsSnapshot
 import com.treinos.app.data.remote.BackendDiagnosticsDto
 import com.treinos.app.data.health.HealthConnectAvailability
 import com.treinos.app.ui.TreinosSpacing
@@ -89,6 +90,8 @@ fun SettingsScreen(
     isLoadingDiagnostics: Boolean = false,
     diagnosticsMessage: String? = null,
     onRefreshDiagnostics: () -> Unit = {},
+    // H7-1: observabilidade local da geração (sem rede, sem ID, sem prompt).
+    generationStats: GenerationStatsSnapshot = GenerationStatsSnapshot.EMPTY,
     syncSpaceId: String? = null,
     syncSecret: String? = null,
     syncJoined: Boolean = false,
@@ -575,6 +578,59 @@ fun SettingsScreen(
                             busyText = stringResource(R.string.settings_diagnostics_refresh),
                             onClick = onRefreshDiagnostics,
                             modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
+
+                // H7-1: observabilidade local — só números agregados, gerados no
+                // aparelho. Nada aqui consulta backend nem envia telemetria.
+                TreinosCard(modifier = Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier.padding(TreinosSpacing.spaceL),
+                        verticalArrangement = Arrangement.spacedBy(TreinosSpacing.spaceS),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.settings_gen_stats_title),
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            text = stringResource(R.string.settings_gen_stats_desc),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            text = stringResource(
+                                R.string.settings_gen_stats_counts,
+                                generationStats.total,
+                                generationStats.ai,
+                                generationStats.fallback,
+                            ),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            text = stringResource(
+                                R.string.settings_gen_stats_rate,
+                                generationStats.fallbackRatePercent,
+                            ),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            text = stringResource(
+                                R.string.settings_gen_stats_latency,
+                                generationStats.medianSeconds,
+                                generationStats.p90Seconds,
+                            ),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            text = stringResource(R.string.settings_gen_stats_privacy),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 }

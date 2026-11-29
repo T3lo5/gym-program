@@ -9,7 +9,7 @@
 | Versão alvo | `Horizon 5` |
 | Spec aprovada em | `2026-11-18` |
 | Implementação | `concluída em 2026-11-18` |
-| Depende de | H3-4, H5-1 |
+| Depende de | H5-1 (H3-4 ficou fora do roadmap em 2026-11-29; token de instância privada é opcional) |
 
 ## Objetivo
 

@@ -12,6 +12,9 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import androidx.glance.appwidget.updateAll
 import com.treinos.app.data.WorkoutRepository
+import com.treinos.app.data.GenerationOutcomeEvent
+import com.treinos.app.data.GenerationStats
+import com.treinos.app.data.GenerationStatsSnapshot
 import com.treinos.app.data.MeasurementPhotoStore
 import com.treinos.app.data.MeasurementValidator
 import com.treinos.app.data.ProgressionApplyResult
@@ -524,6 +527,22 @@ class AppViewModel(
      */
     private val _lastFallbackReason = MutableStateFlow(preferences.lastFallbackReason)
     val lastFallbackReason: StateFlow<String> = _lastFallbackReason.asStateFlow()
+
+    /**
+     * H7-1: observabilidade local da geração. Nenhum campo viaja para o backend:
+     * o agregado é lido dos eventos persistidos no próprio aparelho.
+     */
+    private val _generationStats = MutableStateFlow(
+        GenerationStats.snapshot(preferences.generationStatsV1, System.currentTimeMillis())
+    )
+    val generationStats: StateFlow<GenerationStatsSnapshot> = _generationStats.asStateFlow()
+
+    /** H7-1: início do job em curso, persistido para sobreviver a processo morto. */
+    private var generationStartedAtMillis: Long
+        get() = preferences.generationStartedAtMillis
+        set(value) {
+            preferences.generationStartedAtMillis = value
+        }
 
     /**
      * H6-7: usa cores do sistema (dynamic color) em vez da paleta da marca.
@@ -1517,6 +1536,10 @@ class AppViewModel(
                     _generateConfig.value = cfg
                 }
 
+                // H7-1: marca o início antes do submit — a latência inclui fila do
+                // job e polling, e sobrevive a processo morto pelo prefs.
+                generationStartedAtMillis = System.currentTimeMillis()
+
                 val ack = repository.submitGeneration(request)
 
                 // Envelope: sobrevive a processo morto.
@@ -1562,6 +1585,10 @@ class AppViewModel(
                     status.result?.let { result ->
                         try {
                             val planId = repository.completeGeneration(status, envelope.kind)
+                            // H7-1: registra desfecho ANTES de qualquer mensagem — se a
+                            // persistência falhar, o plano já está salvo e o erro não
+                            // deve apagar o envelope nem travar a geração.
+                            runCatching { recordGenerationOutcome(result.source, System.currentTimeMillis()) }
                             // H3-45: um main recém-gerado passa a ser o plano
                             // exibido; um extra preserva a seleção atual (H3-15).
                             if (envelope.kind == "main") {
@@ -1633,6 +1660,35 @@ class AppViewModel(
         }
     }
 
+    /**
+     * H7-1: fecha o intervalo iniciado no submit e acrescenta um evento ao
+     * agregado local. `source` é o campo do contrato (`ai`/`local`); qualquer
+     * valor diferente de `ai` entra como fallback. Duração em segundos inteiros,
+     * limitada a um dia para não poluir o p90 com relógio ajustado.
+     */
+    private fun recordGenerationOutcome(source: String, nowMillis: Long) {
+        val started = generationStartedAtMillis
+        val seconds = if (started in 1L..nowMillis) {
+            ((nowMillis - started) / 1_000L)
+                .coerceAtMost(86_400L)
+                .toInt()
+        } else {
+            0
+        }
+        val event = GenerationOutcomeEvent(
+            occurredAt = nowMillis,
+            source = if (source == "ai") "ai" else "local",
+            durationSeconds = seconds,
+        )
+        preferences.generationStatsV1 = GenerationStats.add(
+            preferences.generationStatsV1,
+            event,
+            nowMillis,
+        )
+        generationStartedAtMillis = 0L
+        _generationStats.value = GenerationStats.snapshot(preferences.generationStatsV1, nowMillis)
+    }
+
     /** Cancela o job no backend e limpa o envelope local (sem salvar nada). */
     suspend fun cancelGeneration() {
         val envelope = _pendingGeneration.value ?: return
@@ -1641,6 +1697,7 @@ class AppViewModel(
         } catch (error: Exception) {
             Log.w(TAG, "Falha ao cancelar job", error)
         } finally {
+            generationStartedAtMillis = 0L
             clearPendingEnvelope()
         }
     }

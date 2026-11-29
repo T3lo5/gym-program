@@ -92,6 +92,8 @@ fun TreinosApp(viewModel: AppViewModel) {
     // última geração), não o da última geração sozinho.
     val swapAvailableEquipment by viewModel.swapAvailableEquipment.collectAsStateWithLifecycle()
     val lastFallbackReason by viewModel.lastFallbackReason.collectAsStateWithLifecycle()
+    // H7-1: agregado local da geração (sem rede, sem ID e sem prompt).
+    val generationStats by viewModel.generationStats.collectAsStateWithLifecycle()
     val isSyncing by viewModel.isSyncing.collectAsStateWithLifecycle()
     val isDownloading by viewModel.isDownloading.collectAsStateWithLifecycle()
     val isTesting by viewModel.isTesting.collectAsStateWithLifecycle()
@@ -683,6 +685,8 @@ fun TreinosApp(viewModel: AppViewModel) {
                     isLoadingDiagnostics = isLoadingDiagnostics,
                     diagnosticsMessage = diagnosticsMessage,
                     onRefreshDiagnostics = viewModel::refreshDiagnostics,
+                    // H7-1: observabilidade local exibida ao lado do diagnóstico.
+                    generationStats = generationStats,
                     syncSpaceId = syncSpaceId,
                     syncSecret = syncSecret,
                     syncJoined = syncJoined,

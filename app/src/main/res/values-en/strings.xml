@@ -971,4 +971,12 @@
     <string name="review_dialog_title">Plan review</string>
     <string name="review_apply">Apply review</string>
     <string name="review_discard">Discard review</string>
+
+    <!-- H7-1: on-device generation observability (no network, no ID, no prompt) -->
+    <string name="settings_gen_stats_title">Generation on this device</string>
+    <string name="settings_gen_stats_desc">Numbers from the last 30 days, computed here — no backend request.</string>
+    <string name="settings_gen_stats_counts">Generations: %1$d (AI: %2$d, local: %3$d)</string>
+    <string name="settings_gen_stats_rate">Local fallback: %1$d%%</string>
+    <string name="settings_gen_stats_latency">Latency: half within %1$ds; 9 in 10 within %2$ds</string>
+    <string name="settings_gen_stats_privacy">Nothing leaves the device: no identifier, prompt or AI answer is stored.</string>
 </resources>
