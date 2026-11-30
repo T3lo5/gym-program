@@ -10,6 +10,16 @@
 # Uso:
 #   ./scripts/ci-android.sh
 #   SKIP_LINT=1 SKIP_TESTS=1 ./scripts/ci-android.sh   # só build rápido
+#
+# DIAGNÓSTICO (falha em ~38 min sem dizer o motivo):
+#   O build completo do Gradle é gravado em `build/ci-logs/gradle.log` e, em
+#   caso de falha, o script imprime na saída do job:
+#     - qual TAREFA falhou / qual watchdog estourou (`Timeout has been exceeded`);
+#     - qual TESTE estava rodando no momento do travamento (eventos `started`
+#       do Gradle, ligados por `-PciTestLogging=true` — o CI liga sempre);
+#     - os casos com `<failure`/`<error` dos JUnit XML de :app e :wear;
+#     - os erros do Android Lint, se a falha foi no lint.
+#   Sem isso, um teste pendurado vira um stack anônimo no fim de 35 minutos.
 # ---------------------------------------------------------------------------
 set -euo pipefail
 
@@ -25,6 +35,12 @@ VERSION_NAME="${VERSION_NAME:-$("$ROOT/scripts/version.sh" name)}"
 APP_APK="$ROOT/app/build/outputs/apk/debug/app-debug.apk"
 WEAR_APK="$ROOT/wear/build/outputs/apk/debug/wear-debug.apk"
 DIST="$ROOT/dist"
+# Fora de `build/`: a tarefa `clean` do Gradle apaga `build/` no começo do
+# build e o tee perderia o arquivo (fd aberto num diretório removido).
+# Também não usa nome com ponto: o actions/upload-artifact ignora arquivos
+# ocultos por padrão e o artefato de diagnóstico chegaria vazio.
+LOG_DIR="$ROOT/ci-logs"
+GRADLE_LOG="$LOG_DIR/gradle.log"
 
 export GRADLE_OPTS="${GRADLE_OPTS:--Dorg.gradle.jvmargs=-Xmx4g -Dfile.encoding=UTF-8 -Dorg.gradle.daemon=false}"
 
@@ -55,16 +71,109 @@ if [[ "${COVERAGE:-0}" == "1" ]]; then
   TASKS+=(":app:createDebugUnitTestCoverageReport")
 fi
 
+mkdir -p "$LOG_DIR"
+
+# ---------------------------------------------------------------------------
+# Diagnóstico de falha: transforma "BUILD FAILED" em causa nomeada.
+# ---------------------------------------------------------------------------
+report_failure() {
+  local status="$1"
+  echo "" >&2
+  echo "============================================================" >&2
+  echo " FALHA NO BUILD ANDROID (exit $status) — diagnóstico" >&2
+  echo "============================================================" >&2
+
+  if [[ -f "$GRADLE_LOG" ]]; then
+    echo "" >&2
+    echo "--> Tarefa / causa registrada pelo Gradle:" >&2
+    grep -aE '^> Task .* (FAILED|NO-SOURCE)|Execution failed for task|Timeout has been exceeded|Timeout waiting|OutOfMemoryError|Could not resolve|Could not download|error:|e: ' \
+      "$GRADLE_LOG" | tail -n 40 >&2 || true
+
+    echo "" >&2
+    echo "--> Último teste que COMEÇOU a rodar (candidato ao travamento):" >&2
+    # Formato do Gradle em --console=plain com testLogging.events("started"):
+    #   com.treinos.app.ui.StringParityTest > chaves_pt_tem_equivalente_en STARTED
+    grep -aE '> .* (STARTED|PASSED|FAILED|SKIPPED)$|^> Task .*[Tt]est.*DebugUnitTest' \
+      "$GRADLE_LOG" | tail -n 25 >&2 || true
+
+    echo "" >&2
+    echo "--> Últimas 80 linhas do log do Gradle ($GRADLE_LOG):" >&2
+    tail -n 80 "$GRADLE_LOG" >&2 || true
+  else
+    echo "AVISO: $GRADLE_LOG não existe (falha antes do Gradle?)." >&2
+  fi
+
+  local module results failing count
+  for module in app wear; do
+    results="$ROOT/$module/build/test-results"
+    [[ -d "$results" ]] || continue
+    echo "" >&2
+    echo "--> Testes com falha em :$module (JUnit XML):" >&2
+    count=0
+    failing="$(grep -alE '<(failure|error) ' "$results"/*/*.xml 2>/dev/null || true)"
+    if [[ -n "$failing" ]]; then
+      while IFS= read -r f; do
+        echo "    ${f#"$ROOT/"}" >&2
+        grep -aE '<(failure|error) ' "$f" 2>/dev/null | head -n 2 >&2 || true
+        count=$((count + 1))
+      done <<< "$failing"
+    fi
+    if [[ "$count" -eq 0 ]]; then
+      echo "    (nenhum XML com <failure>/<error> — travamento ou falha fora dos testes)" >&2
+    fi
+    echo "    Relatórios: $module/build/reports/tests/" >&2
+  done
+
+  local lint_txt
+  for lint_txt in "$ROOT/app/build/reports/lint-results-debug.txt" \
+                  "$ROOT/wear/build/reports/lint-results-debug.txt"; do
+    [[ -f "$lint_txt" ]] || continue
+    if grep -aqE '^[^ ].*: Error:' "$lint_txt"; then
+      echo "" >&2
+      echo "--> Erros de lint em ${lint_txt#$ROOT/}:" >&2
+      grep -aE '^[^ ].*: Error:' "$lint_txt" | head -n 30 >&2 || true
+    fi
+  done
+
+  echo "" >&2
+  echo "Log completo: ${GRADLE_LOG#$ROOT/}" >&2
+  echo "Reexecução local: ./scripts/verify.sh" >&2
+  echo "============================================================" >&2
+}
+
 echo "==> [1/5] Gradle: ${TASKS[*]}"
 echo "    versionCode=$VERSION_CODE versionName=$VERSION_NAME"
-./gradlew "${TASKS[@]}" \
-  --no-daemon \
-  --stacktrace \
-  --console=plain \
-  "-Dorg.gradle.jvmargs=-Xmx4g -Dfile.encoding=UTF-8 -Dorg.gradle.daemon=false" \
-  ${ANDROID_HOME:+"-Dsdk.dir=$ANDROID_HOME"} \
-  "-PversionCode=$VERSION_CODE" \
+echo "    log: ${GRADLE_LOG#$ROOT/}"
+
+# `-PciTestLogging=true` liga os eventos `started/failed/skipped` dos testes
+# (ver app/build.gradle.kts e wear/build.gradle.kts). É o que permite saber
+# QUAL teste estava rodando quando o watchdog de tempo estourou. Fora do CI
+# continua desligado para não poluir a saída local.
+GRADLE_ARGS=(
+  "${TASKS[@]}"
+  --no-daemon
+  --stacktrace
+  --console=plain
+  "-Dorg.gradle.jvmargs=-Xmx4g -Dfile.encoding=UTF-8 -Dorg.gradle.daemon=false"
+  "-PversionCode=$VERSION_CODE"
   "-PversionName=$VERSION_NAME"
+)
+if [[ -n "${ANDROID_HOME:-}" ]]; then
+  GRADLE_ARGS+=("-Dsdk.dir=$ANDROID_HOME")
+fi
+if [[ "${CI:-}" == "true" ]]; then
+  GRADLE_ARGS+=("-PciTestLogging=true")
+fi
+
+set +e
+./gradlew "${GRADLE_ARGS[@]}" 2>&1 | tee "$GRADLE_LOG"
+GRADLE_STATUS="${PIPESTATUS[0]}"
+set -e
+
+if [[ "$GRADLE_STATUS" -ne 0 ]]; then
+  report_failure "$GRADLE_STATUS"
+  exit "$GRADLE_STATUS"
+fi
 
 echo "==> [2/5] Verificando assinatura do APK do app"
 SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
@@ -131,6 +240,7 @@ if [[ "${COVERAGE:-0}" == "1" ]]; then
   echo "    Cobertura: app/build/reports/coverage/test/debug/index.html"
 fi
 echo "    Lint:      app/build/reports/lint-results-debug.html / wear/build/reports/lint-results-debug.html"
+echo "    Log:       ${GRADLE_LOG#$ROOT/}"
 
 if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
   {

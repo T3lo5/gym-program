@@ -112,6 +112,7 @@ scripts/*.log
 # Saídas do gate local (CI/CD)
 # ============================================================
 dist/
+ci-logs/
 .gradle-docker/
 .docker-config/
 .docker-ci/

@@ -133,10 +133,21 @@ android {
                 robolectricDepsDir.get().asFile.absolutePath,
             )
 
-            // Trava de segurança: se um teste travar, falha em 35 min em vez de
+            // Trava de segurança: se um teste travar, falha em 20 min em vez de
             // segurar o job até o timeout de 90 min (e pular o release).
-            // GitHub Actions runners são mais lentos que o Docker local (~5.5 min).
-            it.timeout.set(Duration.ofMinutes(35))
+            // GitHub Actions runners levam ~3 min nos testes unitários; 20 min é
+            // folga de 6x. O valor antigo (35 min) custava 38 min de job por
+            // travamento e ainda escondia QUAL teste travou — ver ciTestLogging.
+            it.timeout.set(Duration.ofMinutes(20))
+
+            // `-PciTestLogging=true` (o CI liga sempre em scripts/ci-android.sh):
+            // emite STARTED/FAILED/SKIPPED por teste. É o único jeito de ver no
+            // log do job qual teste estava rodando quando o watchdog estourou.
+            if (project.hasProperty("ciTestLogging")) {
+                it.testLogging.events("started", "failed", "skipped")
+                it.testLogging.exceptionFormat =
+                    org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+            }
         }
     }
 

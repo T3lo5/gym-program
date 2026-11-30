@@ -113,9 +113,17 @@ android {
                 robolectricDepsDir.get().asFile.absolutePath,
             )
 
-            // Trava de segurança: se um teste travar, falha em 35 min em vez de
+            // Trava de segurança: se um teste travar, falha em 20 min em vez de
             // segurar o job até o timeout (mesmo padrão do :app).
-            it.timeout.set(Duration.ofMinutes(35))
+            it.timeout.set(Duration.ofMinutes(20))
+
+            // `-PciTestLogging=true` (CI): mostra qual teste estava rodando no
+            // momento do travamento. Ver app/build.gradle.kts.
+            if (project.hasProperty("ciTestLogging")) {
+                it.testLogging.events("started", "failed", "skipped")
+                it.testLogging.exceptionFormat =
+                    org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+            }
         }
     }
 

@@ -733,6 +733,48 @@ número não reprova o build: o gate falha por teste quebrado, não por percentu
 | Sincronizou, mas o backend parece vazio | URL aponta para outro banco ou outro dispositivo | Confira `GET /v1/sync/status?deviceId=...` e o arquivo `back/data/treinos.db` |
 | Não atualiza | Assinatura diferente | Desinstale e instale de novo (apaga dados) |
 
+### 3.9 Build do CI falhou em ~20–40 min sem dizer o motivo
+
+Sintoma: o job **Build APK** fica parado muito tempo (bem acima dos ~5 min
+normais) e termina com `BUILD FAILED`, sem tarefa nem teste no fim do log.
+
+Causa: um teste JVM **travou** e só morreu no watchdog do Gradle
+(`test { timeout }`, em `app/build.gradle.kts` / `wear/build.gradle.kts`). Como o
+build inteiro é uma única invocação do Gradle, o log do runner mostra só o stack
+final.
+
+O gate agora resolve isso em duas frentes:
+
+1. **Watchdog curto:** 20 min por tarefa de teste (era 35). Um travamento custa
+   20 min, não 38, e cabe folgado no `timeout-minutes: 45` do passo.
+2. **Evidência automática:** `scripts/ci-android.sh` grava o build em
+   `ci-logs/gradle.log` e, em falha, imprime no log do job:
+   - a tarefa que falhou e se foi `Timeout has been exceeded`;
+   - o **último teste que começou** (eventos `started` ligados por
+     `-PciTestLogging=true`, que o CI ativa);
+   - os casos com `<failure>`/`<error>` dos JUnit XML de `:app` e `:wear`;
+   - os `Error:` do Android Lint, quando a falha é lint.
+   Em falha, o workflow também sobe o artefato `android-failure-diagnostics`
+   (`ci-logs/`, `*/build/test-results/`, `*/build/reports/tests/` e os
+   `lint-results-debug.txt`).
+
+Reproduzir localmente com a mesma saída de diagnóstico:
+
+```bash
+CI=true ./scripts/verify.sh                      # gate completo
+CI=true COVERAGE=1 ./scripts/ci-android.sh       # Direto no host, sem Docker
+```
+
+Leitura do resultado:
+
+- se aparecer `Timeout has been exceeded` logo antes do fim, o nome do teste vem
+  da última linha `... Test ... STARTED` — é esse teste que precisa de timeout
+  próprio (ver `RestTimerTest`/fluxos com `runBlocking`);
+- se aparecer `Execution failed for task ':app:lintDebug'`, os erros estão em
+  `app/build/reports/lint-results-debug.txt`;
+- se o log parar em `Could not resolve`/`Could not download`, foi rede (Maven
+  Central 429) — reexecute o job; o cache do Gradle é reaproveitado.
+
 ---
 
 ## Parte B — Backend (back)

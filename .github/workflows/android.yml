@@ -75,6 +75,9 @@ jobs:
           # Relatório de cobertura dos testes JVM (informativo: o gate reprova por
           # teste quebrado, nunca por percentual).
           COVERAGE: 1
+          # Habilita STARTED/FAILED/SKIPPED por teste: se um teste pendurar e o
+          # watchdog de 20 min estourar, o log do job mostra QUAL teste travou.
+          CI: true
         run: ./scripts/ci-android.sh
 
       - name: Upload APK
@@ -90,6 +93,26 @@ jobs:
         with:
           name: android-coverage
           path: app/build/reports/coverage/
+          retention-days: 14
+          if-no-files-found: warn
+
+      # Diagnóstico de falha (obrigatório): sem estes arquivos, um teste que
+      # pendura vira um "BUILD FAILED" anônimo no fim de 20–40 minutos.
+      # O log do Gradle e os JUnit XML dizem a tarefa, o teste e a exceção.
+      - name: Upload test & gradle diagnostics
+        uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: android-failure-diagnostics
+          path: |
+            ci-logs/
+            app/build/test-results/
+            app/build/reports/tests/
+            app/build/reports/lint-results-debug.txt
+            wear/build/test-results/
+            wear/build/reports/tests/
+            wear/build/reports/lint-results-debug.txt
+            protocol/build/test-results/
           retention-days: 14
           if-no-files-found: warn
 

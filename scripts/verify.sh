@@ -54,6 +54,8 @@ if [[ -n "${VERSION_NAME:-}" ]]; then
   DOCKER_ENV+=(-e "VERSION_NAME=$VERSION_NAME")
 fi
 # --user evita arquivos root-owned em app/build e dist no host.
+# CI=true reproduz no container o log por teste (STARTED/FAILED/SKIPPED) e o
+# diagnóstico de falha do GitHub Actions: `CI=true ./scripts/verify.sh`.
 docker run --rm \
   --user "$(id -u):$(id -g)" \
   "${DOCKER_ENV[@]}" \
@@ -65,6 +67,7 @@ docker run --rm \
   -e SKIP_TESTS="${SKIP_TESTS:-0}" \
   -e SKIP_LINT="${SKIP_LINT:-0}" \
   -e COVERAGE="${COVERAGE:-0}" \
+  -e CI="${CI:-false}" \
   -v "$ROOT:/app" \
   -v "$CACHE_DIR:/home/ci/.gradle" \
   -w /app \
