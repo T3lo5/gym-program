@@ -56,5 +56,10 @@ def test_health_mantem_payload_minimo(monkeypatch):
     client = TestClient(main.app)
     body = client.get("/health").json()
 
-    assert set(body).issubset({"status", "timestamp", "model", "catalogSize"})
+    # H7-2: `reviewEngine` é aditivo e público — identifica o motor de revisão
+    # sem expor token, deviceId nem detalhes do banco (contrato do /health).
+    assert set(body).issubset(
+        {"status", "timestamp", "model", "catalogSize", "reviewEngine"}
+    )
+    assert body["reviewEngine"] == main.REVIEW_ENGINE_VERSION
     assert "database" not in body
