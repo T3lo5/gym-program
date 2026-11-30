@@ -4,6 +4,7 @@ import com.treinos.app.ui.appLocale
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.filter
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -14,7 +15,6 @@ import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import com.treinos.app.data.local.SessionExerciseEntity
 import com.treinos.app.data.local.SessionWithExercises
@@ -379,6 +379,12 @@ class HomeScreenTest {
         }
         // O botão de gerenciar (ícone de editar) abre o menu; o item "Excluir plano complementar"
         // só abre o diálogo, não apaga.
+        // O botão fica DEPOIS do herói "Hoje" quando hoje tem sessão: num
+        // `LazyColumn`, item fora da janela não é composto e `performScrollTo()`
+        // não acha o nó. Rolar a lista até ele é o padrão dos outros testes
+        // deste arquivo e não depende da data da rodada.
+        composeRule.onNode(hasScrollAction())
+            .performScrollToNode(hasContentDescription("Gerenciar plano"))
         composeRule.onNodeWithContentDescription("Gerenciar plano").performClick()
         composeRule.onNodeWithText("Excluir plano complementar").performClick()
         composeRule.onNodeWithText("Excluir plano?").assertIsDisplayed()
@@ -600,7 +606,13 @@ class HomeScreenTest {
                 onReviewNow = { reviewed = true },
             )
         }
-        composeRule.onNodeWithContentDescription("Gerenciar plano").performScrollTo().performClick()
+        // Mesmo motivo de `excluir_plano_complementar_exige_confirmacao`: com
+        // sessão hoje, o herói empurra o seletor para fora da janela composta
+        // do `LazyColumn`, e `performScrollTo()` não encontra o nó (o item nem
+        // existe na árvore de semântica até ser rolado).
+        composeRule.onNode(hasScrollAction())
+            .performScrollToNode(hasContentDescription("Gerenciar plano"))
+        composeRule.onNodeWithContentDescription("Gerenciar plano").performClick()
         composeRule.onAllNodesWithText("Revisar agora")
             .filter(hasClickAction())
             .onLast()

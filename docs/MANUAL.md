@@ -775,6 +775,14 @@ Leitura do resultado:
 - se o log parar em `Could not resolve`/`Could not download`, foi rede (Maven
   Central 429) — reexecute o job; o cache do Gradle é reaproveitado.
 
+Armadilha conhecida dos testes de tela: `performScrollTo()` só funciona com o
+nó **já composto**. Em `LazyColumn`, item fora da janela não existe na árvore de
+semântica — e o que está acima dele muda com a data da rodada (o herói "Hoje"
+aparece só no dia da sessão). Use sempre
+`onNode(hasScrollAction()).performScrollToNode(matcher)` nesses casos; foi
+exatamente isso que derrubou `HomeScreenTest.menu_revisar_agora_dispara_revisao`
+na rodada de segunda-feira (30/11), verde no domingo (29/11).
+
 ---
 
 ## Parte B — Backend (back)
