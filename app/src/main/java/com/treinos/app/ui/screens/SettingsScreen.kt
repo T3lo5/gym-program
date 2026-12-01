@@ -191,9 +191,10 @@ fun SettingsScreen(
     var showRestoreConfirm by remember { mutableStateOf(false) }
     var showReplaceConfirm by remember { mutableStateOf(false) }
     var hasSearched by remember { mutableStateOf(false) }
-    // H3-35: seções colapsáveis — Sincronização inicia colapsada.
+    // H3-35: seções colapsáveis. Na sub-tela "Servidor e Sincronização",
+    // "Sincronização" inicia expandida.
     var treinoExpanded by remember { mutableStateOf(true) }
-    var syncExpanded by remember { mutableStateOf(false) }
+    var syncExpanded by remember { mutableStateOf(true) }
     var backupExpanded by remember { mutableStateOf(true) }
     // H3-51: seção de atualização inicia colapsada; expande sozinha quando a
     // checagem automática encontra uma versão nova.

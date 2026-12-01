@@ -97,13 +97,16 @@ class SettingsScreenTest {
     fun secoes_colapsaveis() {
         screen()
 
-        // As 3 seções existem. O card "Peso e medidas" (H4-8) entrou na seção
-        // Treino e a tela cresceu: em viewport de teste as seções de baixo
-        // ficam fora da dobra, então a intenção ("as seções existem") é
-        // verificada rolando até cada uma — mesmo padrão dos outros testes.
+        // As 3 seções da tela principal existem. "Sincronização" fica dentro
+        // da sub-tela "Servidor e Sincronização", não no nível raiz. Em viewport
+        // de teste as seções de baixo ficam fora da dobra; rolamos até cada uma.
         composeRule.onNodeWithText("Treino").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("Sincronização").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Servidor e Sincronização").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("Backup").performScrollTo().assertIsDisplayed()
+
+        // A sub-tela de servidor/sync expõe a seção colapsável "Sincronização".
+        composeRule.onNodeWithText("Servidor e Sincronização").performScrollTo().performClick()
+        composeRule.onNodeWithText("Sincronização").performScrollTo().assertIsDisplayed()
     }
 
     @Test
@@ -142,8 +145,9 @@ class SettingsScreenTest {
             onRestoreByDeviceId = { restored = true },
         )
         composeRule.onNode(hasScrollAction())
-            .performScrollToNode(hasText("Sincronização"))
-        composeRule.onNodeWithText("Sincronização").performClick()
+            .performScrollToNode(hasText("Servidor e Sincronização"))
+        composeRule.onNodeWithText("Servidor e Sincronização").performClick()
+        // "Servidor e Sincronização" abre a sub-tela com "Sincronização" expandida.
         composeRule.onNode(hasScrollAction())
             .performScrollToNode(hasText("Restaurar de outro aparelho"))
         composeRule.onNode(hasScrollAction())
