@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -104,21 +105,20 @@ fun ExerciseImageFallback(
     modifier: Modifier = Modifier,
     accent: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.primary,
 ) {
+    val isBreathing = exerciseName.contains("respir", ignoreCase = true) ||
+        exerciseName.contains("diafrag", ignoreCase = true)
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(accent.copy(alpha = 0.15f))
+            .background(accent.copy(alpha = 0.12f))
             .clip(MaterialTheme.shapes.small),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            text = exerciseName.take(1).uppercase(),
-            style = if (size <= 48.dp) {
-                MaterialTheme.typography.titleMedium
-            } else {
-                MaterialTheme.typography.headlineMedium
-            },
-            color = accent,
+        Icon(
+            imageVector = if (isBreathing) AppIcons.Air else AppIcons.SelfImprovement,
+            contentDescription = exerciseName,
+            tint = accent,
+            modifier = Modifier.size((size.value * 0.45f).dp.coerceAtLeast(16.dp)),
         )
     }
 }

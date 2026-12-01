@@ -18,6 +18,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -199,6 +200,9 @@ fun SettingsScreen(
     var updateExpanded by remember { mutableStateOf(false) }
     // H4-9: seção Health Connect inicia colapsada.
     var healthExpanded by remember { mutableStateOf(false) }
+    // Sub-tela "Servidor e Sincronização": quando true, exibe apenas as
+    // seções de servidor/backend/sync em tela cheia com botão de voltar.
+    var showServerSync by remember { mutableStateOf(false) }
     // Permissões em tela: seção inicia expandida quando algo falta.
     var permissionsExpanded by remember(permissions) {
         mutableStateOf(permissions.notificationsMissing || permissions.installMissing)
@@ -249,7 +253,13 @@ fun SettingsScreen(
     }
 
     Scaffold(
-        topBar = { ScreenTopBar(title = stringResource(R.string.screen_settings), onBack = onBack, showBack = false) },
+        topBar = {
+            ScreenTopBar(
+                title = if (showServerSync) "Servidor e Sincronização" else stringResource(R.string.screen_settings),
+                onBack = { if (showServerSync) showServerSync = false else onBack() },
+                showBack = showServerSync,
+            )
+        },
     ) { padding ->
         Column(
             modifier = Modifier
@@ -259,6 +269,39 @@ fun SettingsScreen(
                 .padding(horizontal = TreinosSpacing.spaceM, vertical = TreinosSpacing.spaceXs),
             verticalArrangement = Arrangement.spacedBy(TreinosSpacing.spaceS),
         ) {
+            if (!showServerSync) {
+            // Entrada para a sub-tela "Servidor e Sincronização".
+            TreinosCard(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { showServerSync = true; syncExpanded = true },
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(TreinosSpacing.spaceL),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(TreinosSpacing.space2xs)) {
+                        Text(
+                            text = "Servidor e Sincronização",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Text(
+                            text = "Backend, diagnóstico, sync e descoberta",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Icon(
+                        imageVector = Icons.Filled.KeyboardArrowRight,
+                        contentDescription = null,
+                    )
+                }
+            }
+
             // H3-35: seção Treino (catálogo de exercícios).
             CollapsibleSection(
                 title = stringResource(R.string.settings_section_training),
@@ -336,7 +379,10 @@ fun SettingsScreen(
                 }
             }
 
+            }
+
             // H3-35: seção Sincronização — colapsada por padrão.
+            if (showServerSync) {
             CollapsibleSection(
                 title = stringResource(R.string.settings_section_sync),
                 expanded = syncExpanded,
@@ -909,8 +955,10 @@ fun SettingsScreen(
                     }
                 }
             }
+            }
 
             // H3-35: seção Backup (exportar/importar/restaurar por deviceId).
+            if (!showServerSync) {
             CollapsibleSection(
                 title = stringResource(R.string.settings_section_backup),
                 expanded = backupExpanded,
@@ -1454,6 +1502,7 @@ fun SettingsScreen(
                         )
                     }
                 }
+            }
             }
         }
     }

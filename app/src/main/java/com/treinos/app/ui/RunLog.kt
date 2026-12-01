@@ -124,7 +124,7 @@ fun runPlanTargetFor(
         ?.firstOrNull { it.exerciseId == exerciseId }
         ?: return null
     return RunPlanTarget(
-        name = planExercise.exerciseName.ifBlank { session.session.dayName },
+        name = displayExerciseName(planExercise.exerciseId, planExercise.exerciseName).ifBlank { session.session.dayName },
         durationSeconds = planExercise.targetDurationSeconds,
         distanceMeters = planExercise.targetDistanceMeters,
     )

@@ -439,6 +439,61 @@ fun GenerateScreen(
                 contentPadding = PaddingValues(TreinosSpacing.spaceM),
                 verticalArrangement = Arrangement.spacedBy(TreinosSpacing.spaceS),
             ) {
+                // Perfil salvo (H3-30): faixa larga no topo, antes de qualquer
+                // outra seção, para o usuário ver o perfil usado na geração.
+                if (savedBodyWeightKg != null || savedHeightCm != null || savedSex != null) {
+                    item {
+                        Card(
+                            colors = CardDefaults.cardColors(
+                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            ),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(TreinosSpacing.spaceM),
+                                verticalArrangement = Arrangement.spacedBy(TreinosSpacing.space2xs),
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.generate_profile_saved),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                                savedBodyWeightKg?.let {
+                                    Text(
+                                        text = stringResource(R.string.generate_profile_weight, it.toString()),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                    )
+                                }
+                                savedHeightCm?.let {
+                                    Text(
+                                        text = stringResource(R.string.generate_profile_height, it.toString()),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                    )
+                                }
+                                savedSex?.let { value ->
+                                    val label = sexOptions
+                                        .firstOrNull { it.first == value }
+                                        ?.second
+                                        ?.let { stringResource(it) }
+                                    if (label != null) {
+                                        Text(
+                                            text = stringResource(R.string.generate_profile_sex, label),
+                                            style = MaterialTheme.typography.bodyMedium,
+                                        )
+                                    }
+                                }
+                                if (savedBodyWeightKg != null && savedHeightCm != null) {
+                                    val bmi = savedBodyWeightKg / ((savedHeightCm / 100.0) * (savedHeightCm / 100.0))
+                                    Text(
+                                        text = stringResource(R.string.generate_profile_imc, formatDecimal(bmi, 1)),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
                 // H4-10: programas prontos no topo — começar a treinar sem IA
                 // e sem backend, com um toque.
                 item { SectionTitle(stringResource(R.string.program_library_section)) }
@@ -855,59 +910,6 @@ fun GenerateScreen(
                         )
                     }
                 }
-                if (savedBodyWeightKg != null || savedHeightCm != null || savedSex != null) {
-                    item {
-                        Card(
-                            colors = CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                            ),
-                            modifier = Modifier.padding(horizontal = TreinosSpacing.spaceM),
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(TreinosSpacing.spaceM),
-                                verticalArrangement = Arrangement.spacedBy(TreinosSpacing.space2xs),
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.generate_profile_saved),
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = MaterialTheme.colorScheme.primary,
-                                )
-                                savedBodyWeightKg?.let {
-                                    Text(
-                                        text = stringResource(R.string.generate_profile_weight, it.toString()),
-                                        style = MaterialTheme.typography.bodyMedium,
-                                    )
-                                }
-                                savedHeightCm?.let {
-                                    Text(
-                                        text = stringResource(R.string.generate_profile_height, it.toString()),
-                                        style = MaterialTheme.typography.bodyMedium,
-                                    )
-                                }
-                                savedSex?.let { value ->
-                                    val label = sexOptions
-                                        .firstOrNull { it.first == value }
-                                        ?.second
-                                        ?.let { stringResource(it) }
-                                    if (label != null) {
-                                        Text(
-                                            text = stringResource(R.string.generate_profile_sex, label),
-                                            style = MaterialTheme.typography.bodyMedium,
-                                        )
-                                    }
-                                }
-                                if (savedBodyWeightKg != null && savedHeightCm != null) {
-                                    val bmi = savedBodyWeightKg / ((savedHeightCm / 100.0) * (savedHeightCm / 100.0))
-                                    Text(
-                                        text = stringResource(R.string.generate_profile_imc, formatDecimal(bmi, 1)),
-                                        style = MaterialTheme.typography.bodyMedium,
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-
                 item {
                     Text(
                         text = stringResource(R.string.generate_ai_fallback),

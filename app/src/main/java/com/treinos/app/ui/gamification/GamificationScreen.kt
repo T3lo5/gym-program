@@ -18,6 +18,7 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -89,19 +90,19 @@ fun GamificationScreen(
                     } else {
                         (state.xp.toFloat() / (state.xp + state.xpToNext).coerceAtLeast(1)).coerceIn(0f, 1f)
                     }
-                    CircularProgressIndicator(
+                    LinearProgressIndicator(
                         progress = progress,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(6.dp)
-                            .clip(RoundedCornerShape(3.dp)),
+                            .height(10.dp)
+                            .clip(RoundedCornerShape(5.dp)),
                         color = MaterialTheme.colorScheme.primary,
                         trackColor = MaterialTheme.colorScheme.surfaceVariant,
                     )
                 }
                 Row(modifier = Modifier.padding(16.dp)) {
                     Text(
-                        text = "${state.xp} / ${state.xp + state.xpToNext} XP",
+                        text = "Nível ${state.level} • Faltam ${state.xpToNext} XP para o Nível ${state.level + 1}",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

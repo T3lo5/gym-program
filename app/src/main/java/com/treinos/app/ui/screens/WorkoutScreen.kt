@@ -48,6 +48,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
+import com.treinos.app.ui.displayExerciseName
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -1284,7 +1285,7 @@ private fun ExerciseCard(
     isCurrent: Boolean = false,
     onAddExtraSet: () -> Unit = {},
 ) {
-    val name = exercise.exercise.exerciseName.ifBlank { exercise.exercise.exerciseId }
+    val name = displayExerciseName(exercise.exercise.exerciseId, exercise.exercise.exerciseName)
     // H3-27: progresso derivado das séries gravadas — editar/excluir série
     // reflete aqui sem agregado extra.
     val completed = exerciseIsCompleted(exercise)

@@ -404,16 +404,18 @@ private fun MobilityPlayer(
                     },
                     modifier = Modifier.weight(1f),
                     enabled = session.movementIndex > 0,
+                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
                 ) {
-                    Text(stringResource(R.string.common_back))
+                    Text(stringResource(R.string.common_back), maxLines = 1, softWrap = false)
                 }
                 Button(
                     onClick = {
                         haptics.performHapticFeedback(hapticFeedbackForEvent(HapticEvent.MobilityControl))
                         onTogglePause()
                     },
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(2f),
                     enabled = session.running,
+                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
                 ) {
                     Icon(
                         imageVector = if (session.running && !session.paused) AppIcons.Pause else Icons.Default.PlayArrow,
@@ -425,7 +427,9 @@ private fun MobilityPlayer(
                             session.running && !session.paused -> stringResource(R.string.mobility_pause)
                             session.paused -> stringResource(R.string.mobility_resume)
                             else -> stringResource(R.string.mobility_start)
-                        }
+                        },
+                        maxLines = 1,
+                        softWrap = false,
                     )
                 }
                 OutlinedButton(
@@ -438,6 +442,7 @@ private fun MobilityPlayer(
                         }
                     },
                     modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
                 ) {
                     if (session.inTransition || !isLast) {
                         Icon(
@@ -451,7 +456,9 @@ private fun MobilityPlayer(
                             session.inTransition -> stringResource(R.string.mobility_skip)
                             !isLast -> stringResource(R.string.mobility_advance)
                             else -> stringResource(R.string.mobility_finish)
-                        }
+                        },
+                        maxLines = 1,
+                        softWrap = false,
                     )
                 }
             }

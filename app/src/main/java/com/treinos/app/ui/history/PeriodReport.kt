@@ -115,11 +115,16 @@ fun buildPeriodReport(
         .filter { it.session.status == STATUS_COMPLETED && sessionDay(it) in from..to }
         .mapTo(mutableSetOf()) { sessionDay(it) }
         .size
-    val daysInPeriod = ChronoUnit.DAYS.between(from, to) + 1
-    val sessionsPerWeek = if (daysInPeriod <= 0) {
+    // Média por semana baseada nas semanas DECORRIDAS até a data atual (ou até o
+    // fim do período, se for um mês/ano já encerrado), evitando desmotivar o
+    // usuário no início do mês (ex.: 1 treino no dia 01 não vira 0,2).
+    val today = LocalDate.now()
+    val effectiveEnd = if (today.isBefore(to)) today else to
+    val elapsedDays = (ChronoUnit.DAYS.between(from, effectiveEnd) + 1).coerceAtLeast(7)
+    val sessionsPerWeek = if (elapsedDays <= 0) {
         0.0
     } else {
-        (metrics.completedCount / (daysInPeriod / 7.0) * 10.0).roundToInt() / 10.0
+        (metrics.completedCount / (elapsedDays / 7.0) * 10.0).roundToInt() / 10.0
     }
     return PeriodReport(
         period = period,

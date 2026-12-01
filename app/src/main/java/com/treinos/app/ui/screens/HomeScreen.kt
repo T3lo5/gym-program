@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
@@ -77,6 +78,7 @@ import com.treinos.app.ui.TodaySession
 import com.treinos.app.ui.TreinosSpacing
 import com.treinos.app.ui.WorkoutSummary
 import com.treinos.app.ui.defaultModalityTab
+import com.treinos.app.ui.displayExerciseName
 import com.treinos.app.ui.groupSessionsByModality
 import com.treinos.app.ui.formatDateTime
 import com.treinos.app.ui.formatDecimal
@@ -910,6 +912,32 @@ private fun TodayBadge() {
 }
 
 @Composable
+private fun WeekdayBadge(weekday: Int?) {
+    val label = when (weekday) {
+        1 -> "Seg"
+        2 -> "Ter"
+        3 -> "Qua"
+        4 -> "Qui"
+        5 -> "Sex"
+        6 -> "Sáb"
+        7 -> "Dom"
+        else -> ""
+    }
+    if (label.isBlank()) return
+    Box(
+        modifier = Modifier
+            .background(MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.shapes.small)
+            .padding(horizontal = TreinosSpacing.spaceXs, vertical = TreinosSpacing.space2xs),
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
 private fun ModalityDayCard(
     day: WorkoutDayWithExercises,
     exerciseMedia: Map<String, ExerciseMedia>,
@@ -917,7 +945,11 @@ private fun ModalityDayCard(
     onStart: () -> Unit,
 ) {
     val kind = SessionKind.fromModality(day.day.modality)
-    Card(modifier = Modifier.fillMaxWidth()) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onStart() },
+    ) {
         Column(
             modifier = Modifier.padding(TreinosSpacing.spaceM),
             verticalArrangement = Arrangement.spacedBy(TreinosSpacing.spaceS),
@@ -938,6 +970,8 @@ private fun ModalityDayCard(
                     )
                     if (isToday) {
                         TodayBadge()
+                    } else {
+                        WeekdayBadge(day.day.weekday)
                     }
                     when (kind) {
                         SessionKind.RUN -> {
@@ -1018,7 +1052,7 @@ private fun ModalityDayCard(
                             ) {
                                 ExerciseImage(
                                     imageUrl = exerciseMedia[exercise.exerciseId]?.imageUrl,
-                                    exerciseName = exercise.exerciseName.ifBlank { exercise.exerciseId },
+                                    exerciseName = displayExerciseName(exercise.exerciseId, exercise.exerciseName),
                                     size = 36.dp,
                                     modalityKind = when (kind) {
                                         SessionKind.RUN -> "run"
@@ -1031,7 +1065,7 @@ private fun ModalityDayCard(
                                     verticalArrangement = Arrangement.spacedBy(TreinosSpacing.space2xs),
                                 ) {
                                     Text(
-                                        text = exercise.exerciseName,
+                                        text = displayExerciseName(exercise.exerciseId, exercise.exerciseName),
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = MaterialTheme.colorScheme.onSurface,
                                     )
@@ -1058,11 +1092,16 @@ private fun ModalityDayCard(
                             }
                         }
                 }
-                Button(
-                    onClick = onStart,
-                    modifier = Modifier.fillMaxWidth().padding(top = TreinosSpacing.space2xs).minimumInteractiveComponentSize(),
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
                 ) {
-                    Text(stringResource(R.string.home_start_modality, stringResource(tabLabel(modalityTabOf(kind)))))
+                    Icon(
+                        imageVector = Icons.Default.PlayArrow,
+                        contentDescription = stringResource(R.string.home_start_modality, stringResource(tabLabel(modalityTabOf(kind)))),
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(24.dp),
+                    )
                 }
             }
         }
@@ -1604,7 +1643,11 @@ private fun DayCard(
     isToday: Boolean = false,
     onStart: () -> Unit,
 ) {
-    Card(modifier = Modifier.fillMaxWidth()) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onStart() },
+    ) {
         Column(
             modifier = Modifier.padding(TreinosSpacing.spaceM),
             verticalArrangement = Arrangement.spacedBy(TreinosSpacing.spaceS),
@@ -1625,6 +1668,8 @@ private fun DayCard(
                     )
                     if (isToday) {
                         TodayBadge()
+                    } else {
+                        WeekdayBadge(day.day.weekday)
                     }
                     Text(
                         text = pluralStringResource(
@@ -1661,7 +1706,7 @@ private fun DayCard(
                             ) {
                                 ExerciseImage(
                                     imageUrl = exerciseMedia[exercise.exerciseId]?.imageUrl,
-                                    exerciseName = exercise.exerciseName.ifBlank { exercise.exerciseId },
+                                    exerciseName = displayExerciseName(exercise.exerciseId, exercise.exerciseName),
                                     size = 36.dp,
                                 )
                                 Column(
@@ -1669,7 +1714,7 @@ private fun DayCard(
                                     verticalArrangement = Arrangement.spacedBy(TreinosSpacing.space2xs),
                                 ) {
                                     Text(
-                                        text = exercise.exerciseName,
+                                        text = displayExerciseName(exercise.exerciseId, exercise.exerciseName),
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = MaterialTheme.colorScheme.onSurface,
                                     )
