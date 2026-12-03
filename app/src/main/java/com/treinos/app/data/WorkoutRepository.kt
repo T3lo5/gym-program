@@ -239,81 +239,86 @@ open class WorkoutRepository(
         } else {
             response
         }
-        return saveGeneratedPlan(finalResponse, kind)
+        return saveGeneratedPlan(finalResponse, kind, mergeHybrid = kind == "main")
     }
 
     /**
      * Salva o plano gerado (genérico: geração ou revisão aceita). `main`
      * substitui o main anterior; `extra` só insere, sem desativar nada.
      */
-    open suspend fun saveGeneratedPlan(response: GeneratePlanResponse, kind: String = "main"): Long {
+    open suspend fun saveGeneratedPlan(response: GeneratePlanResponse, kind: String = "main", mergeHybrid: Boolean = false): Long {
         val now = System.currentTimeMillis()
-            val dto = response.workout
-            val sortedDays = dto.days.sortedBy { it.dayOrder }
+        val dto = response.workout
+        val sortedDays = dto.days.sortedBy { it.dayOrder }
 
-            val days = sortedDays.map { dayDto ->
-                WorkoutDayEntity(
-                    planId = 0,
-                    name = dayDto.name,
-                    dayOrder = dayDto.dayOrder,
-                    isRestDay = dayDto.isRestDay,
-                    weekday = dayDto.weekday,
-                    modality = dayDto.modality,
-                )
-            }
-
-            val exercisesByDay = sortedDays.map { dayDto ->
-                dayDto.exercises
-                    .sortedBy { it.exerciseOrder }
-                    .map { exercise ->
-                        WorkoutPlanExerciseEntity(
-                            dayId = 0,
-                            exerciseId = exercise.exerciseId,
-                            exerciseName = exercise.exerciseName.ifBlank { exercise.exerciseId },
-                            primaryMuscles = exercise.primaryMuscles.joinToString(", "),
-                            equipment = exercise.equipment,
-                            // H3-24: mídia que veio no plano (enrich_plan) é
-                            // persistida — o detalhe funciona sem o catálogo.
-                            instructions = exercise.instructions.joinToString("\n"),
-                            images = exercise.images.joinToString(","),
-                            exerciseOrder = exercise.exerciseOrder,
-                            sets = exercise.sets,
-                            targetReps = exercise.targetReps,
-                            targetRpe = exercise.targetRpe,
-                            targetWeightKg = exercise.targetWeightKg,
-                            restSeconds = exercise.restSeconds,
-                            notes = exercise.notes,
-                            isSupersetWithPrevious = exercise.isSupersetWithPrevious,
-                            metricType = exercise.metricType,
-                            targetDurationSeconds = exercise.targetDurationSeconds,
-                            targetDistanceMeters = exercise.targetDistanceMeters,
-                            targetPaceSecondsPerKm = exercise.targetPaceSecondsPerKm,
-                            targetHrZone = exercise.targetHrZone,
-                        )
-                    }
-            }
-
-            val plan = WorkoutPlanEntity(
-                serverPlanId = response.planId,
-                name = dto.name,
-                description = dto.description,
-                goal = dto.goal,
-                daysPerWeek = dto.daysPerWeek,
-                isActive = true,
-                generatedByAi = response.source == "ai",
-                createdAt = now,
-                updatedAt = now,
-                nextReviewAt = response.nextReviewAt,
-                reviewAfterWeeks = response.reviewAfterWeeks,
-                source = response.source,
-                kind = kind,
+        val days = sortedDays.map { dayDto ->
+            WorkoutDayEntity(
+                planId = 0,
+                name = dayDto.name,
+                dayOrder = dayDto.dayOrder,
+                isRestDay = dayDto.isRestDay,
+                weekday = dayDto.weekday,
+                modality = dayDto.modality,
             )
-            return if (kind == "main") {
-                dao.replaceActivePlan(plan, days, exercisesByDay)
+        }
+
+        val exercisesByDay = sortedDays.map { dayDto ->
+            dayDto.exercises
+                .sortedBy { it.exerciseOrder }
+                .map { exercise ->
+                    WorkoutPlanExerciseEntity(
+                        dayId = 0,
+                        exerciseId = exercise.exerciseId,
+                        exerciseName = exercise.exerciseName.ifBlank { exercise.exerciseId },
+                        primaryMuscles = exercise.primaryMuscles.joinToString(", "),
+                        equipment = exercise.equipment,
+                        // H3-24: mídia que veio no plano (enrich_plan) é
+                        // persistida — o detalhe funciona sem o catálogo.
+                        instructions = exercise.instructions.joinToString("\n"),
+                        images = exercise.images.joinToString(","),
+                        exerciseOrder = exercise.exerciseOrder,
+                        sets = exercise.sets,
+                        targetReps = exercise.targetReps,
+                        targetRpe = exercise.targetRpe,
+                        targetWeightKg = exercise.targetWeightKg,
+                        restSeconds = exercise.restSeconds,
+                        notes = exercise.notes,
+                        isSupersetWithPrevious = exercise.isSupersetWithPrevious,
+                        metricType = exercise.metricType,
+                        targetDurationSeconds = exercise.targetDurationSeconds,
+                        targetDistanceMeters = exercise.targetDistanceMeters,
+                        targetPaceSecondsPerKm = exercise.targetPaceSecondsPerKm,
+                        targetHrZone = exercise.targetHrZone,
+                    )
+                }
+        }
+
+        val plan = WorkoutPlanEntity(
+            serverPlanId = response.planId,
+            name = dto.name,
+            description = dto.description,
+            goal = dto.goal,
+            daysPerWeek = dto.daysPerWeek,
+            isActive = true,
+            generatedByAi = response.source == "ai",
+            createdAt = now,
+            updatedAt = now,
+            nextReviewAt = response.nextReviewAt,
+            reviewAfterWeeks = response.reviewAfterWeeks,
+            source = response.source,
+            kind = kind,
+        )
+        return withContext(Dispatchers.IO) {
+            if (kind == "main" && mergeHybrid) {
+                dao.mergeActivePlanMain(plan, days, exercisesByDay)
+            } else if (kind == "main") {
+                dao.deactivateByKind("main")
+                dao.insertPlanWithDays(plan, days, exercisesByDay)
             } else {
                 dao.insertPlanWithDays(plan, days, exercisesByDay)
             }
         }
+    }
 
     /** Exclui um plano complementar; o histórico (sem FK) é preservado. */
     suspend fun deleteExtraPlan(planId: Long) = withContext(Dispatchers.IO) {

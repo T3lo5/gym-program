@@ -308,8 +308,7 @@ class HomeScreenTest {
             )
         }
 
-        composeRule.onNode(hasScrollAction()).performScrollToNode(hasText("Treino A"))
-        composeRule.onNodeWithText("Treino A").assertIsDisplayed()
+        composeRule.onNode(hasScrollAction()).performScrollToNode(hasText("Hoje"))
         composeRule.onNodeWithText("Hoje").assertIsDisplayed()
     }
 

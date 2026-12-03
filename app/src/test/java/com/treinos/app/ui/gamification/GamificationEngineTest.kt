@@ -36,8 +36,10 @@ class GamificationEngineTest {
 
         val state = computeGamificationState(sessions, streak, today)
 
-        assertEquals(1, state.level)
-        assertEquals(50, state.xp)
+        // 50 sessão + 50 badge Primeiro treino
+        assertEquals(2, state.level)
+        assertEquals(100, state.xp)
+        assertEquals("Constante", state.levelTitle)
         assertTrue(state.badges.any { it.id == "primeiro_treino" && it.unlocked })
     }
 
@@ -54,14 +56,14 @@ class GamificationEngineTest {
 
     @Test
     fun subida_de_nivel_apos_limite() {
-        // 2 sessões = 100 XP → nível 2 (requer 100).
+        // 2 sessões = 100 XP + badge Primeiro treino 50 = 150.
         val sessions = listOf(session(id = 1, startedAt = millis(today)), session(id = 2, startedAt = millis(today.minusDays(1))))
         val streak = buildStreak(completedDates(sessions, today), today)
 
         val state = computeGamificationState(sessions, streak, today)
 
         assertEquals(2, state.level)
-        assertEquals(100, state.xp)
+        assertEquals(150, state.xp)
     }
 
     @Test
@@ -83,7 +85,8 @@ class GamificationEngineTest {
         val state = computeGamificationState(sessions, streak, today)
 
         assertEquals(7, state.totalSessions)
-        assertEquals(350, state.xp)
+        // 7*50 sessões + primeiro_treino(50)+estreia_streak(75)+semana_ininterrupta(150)+semana_de_ouro(100)
+        assertEquals(725, state.xp)
         assertTrue(state.badges.any { it.id == "semana_de_ouro" && it.unlocked })
     }
 
@@ -120,6 +123,7 @@ class GamificationEngineTest {
 
         assertEquals(7, streak.currentDays)
         assertTrue(state.badges.any { it.id == "semana_ininterrupta" && it.unlocked })
+        assertTrue(state.badges.any { it.id == "semana_de_ouro" && it.unlocked })
     }
 
     @Test
@@ -206,13 +210,15 @@ class GamificationEngineTest {
 
     @Test
     fun xp_para_proximo_nivel() {
-        // 1 sessão = 50 XP, nível 1 requer 0, próximo (nível 2) requer 100.
+        // 1 sessão = 50 XP + primeiro_treino(50) = 100 XP. Nível 2, faltam 200 pro nível 3.
         val sessions = listOf(session(id = 1, startedAt = millis(today)))
         val streak = buildStreak(completedDates(sessions, today), today)
 
         val state = computeGamificationState(sessions, streak, today)
 
-        assertEquals(50, state.xpToNext)
+        assertEquals(100, state.xp)
+        assertEquals(2, state.level)
+        assertEquals(200, state.xpToNext)
     }
 
     @Test

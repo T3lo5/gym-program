@@ -56,6 +56,26 @@ object AppIcons {
         }
     private var _skipNext: ImageVector? = null
 
+    val SkipPrevious: ImageVector
+        get() {
+            if (_skipPrevious != null) return _skipPrevious!!
+            _skipPrevious = materialIcon(name = "AppIcons.SkipPrevious") {
+                materialPath {
+                    moveTo(6.0f, 6.0f)
+                    horizontalLineToRelative(2.0f)
+                    verticalLineToRelative(12.0f)
+                    horizontalLineTo(6.0f)
+                    close()
+                    moveTo(9.5f, 12.0f)
+                    lineToRelative(8.5f, 6.0f)
+                    verticalLineTo(6.0f)
+                    close()
+                }
+            }
+            return _skipPrevious!!
+        }
+    private var _skipPrevious: ImageVector? = null
+
     /** Respiração / diafragmática: três linhas de ar. Material-style 24 dp. */
     val Air: ImageVector
         get() {

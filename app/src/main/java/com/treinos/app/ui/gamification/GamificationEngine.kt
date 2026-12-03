@@ -31,6 +31,8 @@ data class Badge(
     val color: Int,
     val unlocked: Boolean,
     val unlockedAt: Long?,
+    val progressCurrent: Int = if (unlocked) 1 else 0,
+    val progressTarget: Int = 1,
 )
 
 data class UserGamificationState(
@@ -41,6 +43,7 @@ data class UserGamificationState(
     val totalSessions: Int,
     val currentStreak: Int,
     val totalPrs: Int,
+    val levelTitle: String = "Iniciante",
 )
 
 private const val XP_PER_SESSION = 50
@@ -51,16 +54,15 @@ private const val LEVEL_3_NAME = "Dedicado"
 private const val LEVEL_4_NAME = "Avançado"
 private const val LEVEL_5_NAME = "Mestre"
 
-/** Níveis com XP exigido acumulado (1º nível = 0 XP, 2º = 100, 3º = 300, …). */
 private val LEVELS = listOf(
-    GamificationLevel(1, LEVEL_1_NAME, 0, 0xFF00C853.toInt().toInt()),
-    GamificationLevel(2, LEVEL_2_NAME, 100, 0xFF00BFA5.toInt().toInt()),
-    GamificationLevel(3, LEVEL_3_NAME, 300, 0xFF3D5AFE.toInt().toInt()),
-    GamificationLevel(4, LEVEL_4_NAME, 600, 0xFF7C4DFF.toInt().toInt()),
-    GamificationLevel(5, LEVEL_5_NAME, 1000, 0xFFFF6F00.toInt().toInt()),
+    GamificationLevel(1, LEVEL_1_NAME, 0, 0xFF00C853.toInt()),
+    GamificationLevel(2, LEVEL_2_NAME, 100, 0xFF00BFA5.toInt()),
+    GamificationLevel(3, LEVEL_3_NAME, 300, 0xFF3D5AFE.toInt()),
+    GamificationLevel(4, LEVEL_4_NAME, 600, 0xFF7C4DFF.toInt()),
+    GamificationLevel(5, LEVEL_5_NAME, 1000, 0xFFFF6F00.toInt()),
 )
 
-/** Catálogo de badges disponíveis (não conquistados). */
+/** Catálogo de badges: ícones específicos, sem repetir coração da aba Progresso. */
 private val BADGE_CATALOG = listOf(
     Badge(
         id = "primeiro_treino",
@@ -71,6 +73,7 @@ private val BADGE_CATALOG = listOf(
         color = 0xFF00C853.toInt(),
         unlocked = false,
         unlockedAt = null,
+        progressTarget = 1,
     ),
     Badge(
         id = "semana_de_ouro",
@@ -81,6 +84,7 @@ private val BADGE_CATALOG = listOf(
         color = 0xFFFF6F00.toInt(),
         unlocked = false,
         unlockedAt = null,
+        progressTarget = 7,
     ),
     Badge(
         id = "marcador_cem",
@@ -91,56 +95,62 @@ private val BADGE_CATALOG = listOf(
         color = 0xFF7C4DFF.toInt(),
         unlocked = false,
         unlockedAt = null,
+        progressTarget = 100,
     ),
     Badge(
         id = "estreia_de_streak",
         title = "Estreia de streak",
-        description = "Mantenha uma sequência de 3 dias.",
-        icon = "repeat",
+        description = "Mantenha uma sequência de 3 dias com qualquer atividade.",
+        icon = "local_fire_department",
         xpReward = 75,
-        color = 0xFF00BFA5.toInt(),
+        color = 0xFFFF6D00.toInt(),
         unlocked = false,
         unlockedAt = null,
+        progressTarget = 3,
     ),
     Badge(
         id = "semana_ininterrupta",
         title = "Semana ininterrupta",
-        description = "Mantenha uma sequência de 7 dias.",
-        icon = "today",
+        description = "Mantenha uma sequência de 7 dias com qualquer atividade.",
+        icon = "whatshot",
         xpReward = 150,
         color = 0xFFE65100.toInt(),
         unlocked = false,
         unlockedAt = null,
+        progressTarget = 7,
     ),
     Badge(
         id = "primeiro_recorde",
         title = "Primeiro recorde",
         description = "Bata seu primeiro recorde pessoal.",
-        icon = "record_voice_over",
+        icon = "workspace_premium",
         xpReward = 100,
         color = 0xFF3D5AFE.toInt(),
         unlocked = false,
         unlockedAt = null,
+        progressTarget = 1,
     ),
     Badge(
         id = "colecionador_de_recordes",
         title = "Colecionador de recordes",
         description = "Bata 5 recordes pessoais.",
-        icon = "star",
+        icon = "auto_awesome",
         xpReward = 200,
-        color = 0xFFFF6F00.toInt(),
+        color = 0xFFFFAB00.toInt(),
         unlocked = false,
         unlockedAt = null,
+        progressTarget = 5,
     ),
     Badge(
         id = "maratonista_modalidade",
         title = "Maratonista de modalidade",
         description = "Treine nas três modalidades (força, corrida, mobilidade).",
-        icon = "sports",
+        icon = "bolt",
         xpReward = 150,
         color = 0xFF00C853.toInt(),
         unlocked = false,
         unlockedAt = null,
+        progressTarget = 3,
     ),
 )
 
@@ -148,13 +158,11 @@ private val MODALITY_STRENGTH = "strength"
 private val MODALITY_RUN = "run"
 private val MODALITY_MOBILITY = "mobility"
 
-/** XP acumulado necessário para atingir o nível `n` (n >= 1): 0, 100, 300, 600, 1000. */
 fun xpRequiredForLevel(level: Int): Int {
     if (level <= 1) return 0
     return 50 * (level - 1) * level
 }
 
-/** O nível correspondente a uma quantidade de XP acumulado. */
 fun levelForXp(xp: Int): Int {
     var level = 1
     for (l in LEVELS) {
@@ -163,30 +171,18 @@ fun levelForXp(xp: Int): Int {
     return level.coerceAtMost(LEVELS.lastOrNull()?.level ?: level)
 }
 
-/** Nome do nível para um dado nível. */
 fun levelName(level: Int): String = LEVELS.firstOrNull { it.level == level }?.name ?: LEVEL_1_NAME
 
-/** Cor do nível. */
 fun levelColor(level: Int): Int = LEVELS.firstOrNull { it.level == level }?.color ?: LEVELS.first().color
 
-/**
- * Converte uma sessão em `LocalDate` no fuso do sistema (mesma regra de
- * [sessionDay] da H4-13).
- */
-private fun sessionDate(session: SessionWithExercises): LocalDate =
-    sessionDay(session)
+private fun sessionDate(session: SessionWithExercises): LocalDate = sessionDay(session)
 
-/** Modalidades distintas em sessões concluídas. */
 private fun completedModalities(sessions: List<SessionWithExercises>): Set<String> =
     sessions
         .filter { it.session.status == STATUS_COMPLETED }
         .map { it.session.modality }
         .toSet()
 
-/**
- * Recordes pessoais de todos os exercícios presentes nas sessões, do mais
- * antigo ao mais recente (H6-8: data real de desbloqueio por badge de PR).
- */
 private fun personalRecordsChronological(
     sessions: List<SessionWithExercises>,
 ): List<PersonalRecord> {
@@ -199,15 +195,11 @@ private fun personalRecordsChronological(
         .sortedBy { it.achievedAtMillis }
 }
 
-/** Primeira sessão concluída de cada modalidade, para o badge "maratonista". */
-private fun firstByModality(
-    completed: List<SessionWithExercises>,
-): Map<String, Long> = completed
+private fun firstByModality(completed: List<SessionWithExercises>): Map<String, Long> = completed
     .sortedBy { it.session.startedAt }
     .groupBy { it.session.modality }
     .mapValues { (_, sessions) -> sessions.first().session.startedAt }
 
-/** Início (epoch millis) da sessão concluída numa data, para badges de streak. */
 private fun firstSessionStartedOn(
     completed: List<SessionWithExercises>,
     date: LocalDate,
@@ -216,10 +208,6 @@ private fun firstSessionStartedOn(
     .minByOrNull { it.session.startedAt }
     ?.session?.startedAt
 
-/**
- * Calcula o estado de gamificação a partir das sessões, streak e hoje.
- * [today] injetável para testes determinísticos.
- */
 fun computeGamificationState(
     sessions: List<SessionWithExercises>,
     streak: com.treinos.app.ui.history.StreakSummary,
@@ -227,22 +215,12 @@ fun computeGamificationState(
 ): UserGamificationState {
     val completed = sessions.filter { it.session.status == STATUS_COMPLETED }
     val totalSessions = completed.size
-    val xp = totalSessions * XP_PER_SESSION
-    val level = levelForXp(xp)
-    val xpRequiredForCurrent = xpRequiredForLevel(level)
-    val xpRequiredForNext = xpRequiredForLevel(level + 1)
-    val xpToNext = if (xpRequiredForNext <= xpRequiredForCurrent) 0 else xpRequiredForNext - xp
     val modalities = completedModalities(completed)
     val chronological = completed.sortedBy { it.session.startedAt }
     val prs = personalRecordsChronological(sessions)
     val totalPrs = prs.size
     val modalityFirsts = firstByModality(completed)
 
-    /**
-     * H6-8: data de desbloqueio derivada do gatilho real de cada badge —
-     * N-ésima sessão, N-ésimo PR cronológico, dia em que a sequência fechou
-     * ou primeira sessão da última modalidade a entrar.
-     */
     fun unlockedAtFor(badgeId: String): Long? = when (badgeId) {
         "primeiro_treino" -> chronological.getOrNull(0)?.session?.startedAt
         "semana_de_ouro" -> chronological.getOrNull(6)?.session?.startedAt
@@ -261,35 +239,53 @@ fun computeGamificationState(
         else -> null
     }
 
-    val badges = BADGE_CATALOG.map { badge ->
-        val unlocked = when (badge.id) {
-            "primeiro_treino" -> totalSessions >= 1
-            "semana_de_ouro" -> totalSessions >= 7
-            "marcador_cem" -> totalSessions >= 100
-            "estreia_de_streak" -> streak.currentDays >= 3
-            "semana_ininterrupta" -> streak.currentDays >= 7
-            "primeiro_recorde" -> totalPrs >= 1
-            "colecionador_de_recordes" -> totalPrs >= 5
-            else -> false
+    fun progressFor(badgeId: String): Pair<Int, Int> = when (badgeId) {
+        "primeiro_treino" -> minOf(totalSessions, 1) to 1
+        "semana_de_ouro" -> minOf(totalSessions, 7) to 7
+        "marcador_cem" -> minOf(totalSessions, 100) to 100
+        "estreia_de_streak" -> minOf(streak.currentDays, 3) to 3
+        "semana_ininterrupta" -> minOf(streak.currentDays, 7) to 7
+        "primeiro_recorde" -> minOf(totalPrs, 1) to 1
+        "colecionador_de_recordes" -> minOf(totalPrs, 5) to 5
+        "maratonista_modalidade" -> {
+            val count = listOf(MODALITY_STRENGTH, MODALITY_RUN, MODALITY_MOBILITY)
+                .count { modalities.contains(it) }
+            count to 3
         }
-        val maratonista = badge.id == "maratonista_modalidade" &&
-            modalities.contains(MODALITY_STRENGTH) &&
-            modalities.contains(MODALITY_RUN) &&
-            modalities.contains(MODALITY_MOBILITY)
-        val unlockedFinal = if (badge.id == "maratonista_modalidade") maratonista else unlocked
-        val unlockedAt = if (unlockedFinal) {
+        else -> 0 to 1
+    }
+
+    val badges = BADGE_CATALOG.map { badge ->
+        val (progressCurrent, progressTarget) = progressFor(badge.id)
+        val unlocked = progressCurrent >= progressTarget
+        val unlockedAt = if (unlocked) {
             unlockedAtFor(badge.id) ?: chronological.firstOrNull()?.session?.startedAt
         } else null
-        badge.copy(unlocked = unlockedFinal, unlockedAt = unlockedAt)
+        badge.copy(
+            unlocked = unlocked,
+            unlockedAt = unlockedAt,
+            progressCurrent = progressCurrent,
+            progressTarget = progressTarget,
+        )
     }
+
+    // XP = sessões + soma de XP dos badges desbloqueados (fonte única, consistente).
+    val badgeXp = badges.filter { it.unlocked }.sumOf { it.xpReward }
+    val xp = totalSessions * XP_PER_SESSION + badgeXp
+    val level = levelForXp(xp)
+    val xpRequiredForCurrent = xpRequiredForLevel(level)
+    val xpRequiredForNext = xpRequiredForLevel(level + 1)
+    val xpInLevel = (xp - xpRequiredForCurrent).coerceAtLeast(0)
+    val xpToNext = if (xpRequiredForNext <= xpRequiredForCurrent) 0 else (xpRequiredForNext - xp).coerceAtLeast(0)
 
     return UserGamificationState(
         level = level,
         xp = xp,
         xpToNext = xpToNext,
-        badges = badges.sortedBy { !it.unlocked },
+        badges = badges.sortedWith(compareBy<Badge> { !it.unlocked }.thenBy { it.progressTarget - it.progressCurrent }),
         totalSessions = totalSessions,
         currentStreak = streak.currentDays,
         totalPrs = totalPrs,
+        levelTitle = levelName(level),
     )
 }

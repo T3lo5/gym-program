@@ -37,11 +37,15 @@ fun groupSessionsByModality(
 
 /** O que a Home mostra como "treino de hoje", derivado do plano e do weekday atual. */
 sealed interface TodaySession {
-    /** Hoje tem sessão: herói com "Iniciar" direto. */
-    data class Today(val day: WorkoutDayWithExercises) : TodaySession
+    /** Hoje tem sessão(ões): herói com "Iniciar" direto. Híbrido pode ter várias. */
+    data class Today(val days: List<WorkoutDayWithExercises>) : TodaySession {
+        val day: WorkoutDayWithExercises get() = days.first()
+    }
 
-    /** Hoje é descanso; a próxima sessão do plano cai em [day]. */
-    data class Next(val day: WorkoutDayWithExercises) : TodaySession
+    /** Hoje é descanso; a próxima sessão(ões) do plano caem em [days]. */
+    data class Next(val days: List<WorkoutDayWithExercises>) : TodaySession {
+        val day: WorkoutDayWithExercises get() = days.first()
+    }
 
     /** Plano sem sessão em dia fixo da semana (dias flexíveis): nada marca "hoje". */
     data object Rest : TodaySession
@@ -56,14 +60,12 @@ fun todaySessionSelector(
     days: List<WorkoutDayWithExercises>,
     todayWeekday: Int,
 ): TodaySession {
-    sessionsOnWeekday(days, todayWeekday)
-        .firstOrNull { !it.day.isRestDay }
-        ?.let { return TodaySession.Today(it) }
+    val today = sessionsOnWeekday(days, todayWeekday).filterNot { it.day.isRestDay }
+    if (today.isNotEmpty()) return TodaySession.Today(today)
     for (offset in 1..7) {
         val weekday = (todayWeekday + offset - 1) % 7 + 1
-        sessionsOnWeekday(days, weekday)
-            .firstOrNull { !it.day.isRestDay }
-            ?.let { return TodaySession.Next(it) }
+        val next = sessionsOnWeekday(days, weekday).filterNot { it.day.isRestDay }
+        if (next.isNotEmpty()) return TodaySession.Next(next)
     }
     return TodaySession.Rest
 }
@@ -74,8 +76,8 @@ fun defaultModalityTab(
     todayWeekday: Int,
 ): ModalityTab? =
     when (val today = todaySessionSelector(days, todayWeekday)) {
-        is TodaySession.Today -> tabOfModality(today.day.day.modality)
-        is TodaySession.Next -> tabOfModality(today.day.day.modality)
+        is TodaySession.Today -> tabOfModality(today.days.firstOrNull()?.day?.modality ?: "strength")
+        is TodaySession.Next -> tabOfModality(today.days.firstOrNull()?.day?.modality ?: "strength")
         TodaySession.Rest -> null
     }
 

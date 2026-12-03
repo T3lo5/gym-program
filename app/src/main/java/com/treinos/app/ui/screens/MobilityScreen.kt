@@ -406,6 +406,11 @@ private fun MobilityPlayer(
                     enabled = session.movementIndex > 0,
                     contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
                 ) {
+                    Icon(
+                        imageVector = AppIcons.SkipPrevious,
+                        contentDescription = null,
+                        modifier = Modifier.padding(end = 4.dp),
+                    )
                     Text(stringResource(R.string.common_back), maxLines = 1, softWrap = false)
                 }
                 Button(

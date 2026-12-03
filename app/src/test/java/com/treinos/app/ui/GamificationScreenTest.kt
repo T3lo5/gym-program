@@ -45,8 +45,8 @@ class GamificationScreenTest {
             }
         }
 
-        composeRule.onNodeWithText("Nível 1").assertIsDisplayed()
-        composeRule.onNodeWithText("0 XP").assertIsDisplayed()
+        composeRule.onNodeWithText("Nível 1 — Iniciante").assertIsDisplayed()
+        composeRule.onNodeWithText("0 / 100 XP").assertIsDisplayed()
     }
 
     @Test

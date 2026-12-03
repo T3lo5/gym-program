@@ -51,9 +51,14 @@ fun widgetContent(
     inProgress?.let { return WidgetContent.Resume(dayName = it.session.dayName) }
     if (plan == null) return WidgetContent.NoPlan
     return when (val today = todaySessionSelector(plan.days, todayWeekday)) {
-        is TodaySession.Today ->
-            WidgetContent.Start(dayName = today.day.day.name, modality = today.day.day.modality)
-        is TodaySession.Next -> WidgetContent.Next(dayName = today.day.day.name)
+        is TodaySession.Today -> {
+            val day = today.days.firstOrNull { !it.day.isRestDay } ?: today.days.first()
+            WidgetContent.Start(dayName = day.day.name, modality = day.day.modality)
+        }
+        is TodaySession.Next -> {
+            val day = today.days.firstOrNull { !it.day.isRestDay } ?: today.days.first()
+            WidgetContent.Next(dayName = day.day.name)
+        }
         TodaySession.Rest -> WidgetContent.Rest
     }
 }

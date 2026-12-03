@@ -51,6 +51,12 @@ interface WorkoutDao {
     @Query("SELECT * FROM workout_plans WHERE id = :id")
     suspend fun getPlan(id: Long): WorkoutPlanEntity?
 
+    @Query("SELECT * FROM workout_plans WHERE kind = :kind AND isActive = 1 ORDER BY updatedAt DESC LIMIT 1")
+    suspend fun getActivePlanByKind(kind: String): WorkoutPlanEntity?
+
+    @Query("SELECT * FROM workout_days WHERE planId = :planId ORDER BY dayOrder")
+    suspend fun getDaysForPlan(planId: Long): List<WorkoutDayEntity>
+
     @Query("SELECT * FROM workout_days WHERE id = :id")
     suspend fun getDay(id: Long): WorkoutDayEntity?
 
@@ -76,6 +82,18 @@ interface WorkoutDao {
 
     @Query("UPDATE workout_plans SET nextReviewAt = :nextReviewAt WHERE id = :planId")
     suspend fun updatePlanReviewDate(planId: Long, nextReviewAt: String)
+
+    @Update
+    suspend fun updatePlan(plan: WorkoutPlanEntity)
+
+    @Update
+    suspend fun updateDay(day: WorkoutDayEntity)
+
+    @Query("DELETE FROM workout_days WHERE id = :dayId")
+    suspend fun deleteDay(dayId: Long)
+
+    @Query("DELETE FROM workout_plan_exercises WHERE dayId = :dayId")
+    suspend fun deleteExercisesForDay(dayId: Long)
 
     @Insert
     suspend fun insertPlan(plan: WorkoutPlanEntity): Long
@@ -108,6 +126,87 @@ interface WorkoutDao {
     ): Long {
         deactivateByKind(plan.kind)
         return insertPlanWithDays(plan, days, exercisesByDay)
+    }
+
+    /**
+     * Merge híbrido do plano main, offline-first.
+     * Mantém o planId ativo para não quebrar histórico/sessões por dayId.
+     * Permite múltiplas sessões no mesmo weekday (ex: corrida + força).
+     * Não sobrescreve dias com sessão in_progress; dias com histórico são preservados.
+     */
+    @Transaction
+    suspend fun mergeActivePlanMain(
+        plan: WorkoutPlanEntity,
+        days: List<WorkoutDayEntity>,
+        exercisesByDay: List<List<WorkoutPlanExerciseEntity>>,
+    ): Long {
+        val activeMain = getActivePlanByKind("main")
+        if (activeMain == null) {
+            deactivateByKind(plan.kind)
+            return insertPlanWithDays(plan, days, exercisesByDay)
+        }
+
+        val planId = activeMain.id
+        updatePlan(
+            activeMain.copy(
+                serverPlanId = plan.serverPlanId?.takeIf { it > 0L } ?: activeMain.serverPlanId,
+                name = plan.name.ifBlank { activeMain.name },
+                description = plan.description.ifBlank { activeMain.description },
+                goal = plan.goal.ifBlank { activeMain.goal },
+                daysPerWeek = plan.daysPerWeek.takeIf { it > 0 } ?: activeMain.daysPerWeek,
+                isActive = true,
+                generatedByAi = plan.generatedByAi,
+                updatedAt = plan.updatedAt,
+                nextReviewAt = plan.nextReviewAt ?: activeMain.nextReviewAt,
+                reviewAfterWeeks = plan.reviewAfterWeeks.takeIf { it > 0 } ?: activeMain.reviewAfterWeeks,
+                source = plan.source.ifBlank { activeMain.source },
+                kind = "main",
+            ),
+        )
+
+        val existingDays = getDaysForPlan(planId)
+        val sessions = getAllSessionEntities().filter { it.planId == planId && it.dayId > 0L }
+        val historyDayIds = sessions.map { it.dayId }.toSet()
+        val inProgressDayIds = sessions.filter { it.status == "in_progress" }.map { it.dayId }.toSet()
+        val usedExistingIds = mutableSetOf<Long>()
+
+        fun WorkoutDayEntity.key(): String = "${weekday ?: -1}|${modality.lowercase()}|${dayOrder}"
+
+        val byKey = existingDays.groupBy { it.key() }.toMutableMap()
+        days.zip(exercisesByDay).forEach { (incoming, incomingExercises) ->
+            val match = byKey[incoming.key()]?.firstOrNull { it.id !in usedExistingIds }
+            if (match != null) {
+                usedExistingIds += match.id
+                byKey[incoming.key()] = byKey[incoming.key()].orEmpty().filterNot { it.id == match.id }
+                if (match.id !in inProgressDayIds) {
+                    updateDay(
+                        match.copy(
+                            name = incoming.name,
+                            dayOrder = incoming.dayOrder,
+                            isRestDay = incoming.isRestDay,
+                            weekday = incoming.weekday,
+                            modality = incoming.modality,
+                        ),
+                    )
+                    deleteExercisesForDay(match.id)
+                    insertPlanExercises(incomingExercises.map { it.copy(dayId = match.id) })
+                }
+                return@forEach
+            }
+
+            val newDayId = insertDay(incoming.copy(id = 0, planId = planId))
+            if (incomingExercises.isNotEmpty()) {
+                insertPlanExercises(incomingExercises.map { it.copy(dayId = newDayId) })
+            }
+        }
+
+        existingDays.filter { it.id !in usedExistingIds }.forEach { stale ->
+            if (stale.id !in historyDayIds) {
+                deleteExercisesForDay(stale.id)
+                deleteDay(stale.id)
+            }
+        }
+        return planId
     }
 
     /** Grava plano, dias e exercícios sem desativar nenhum plano existente. */

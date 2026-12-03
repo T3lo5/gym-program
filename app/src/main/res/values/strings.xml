@@ -60,7 +60,7 @@
 
     <!-- Home -->
     <string name="home_empty_title">Nenhum treino ainda</string>
-    <string name="home_empty_body">Gere um plano sob demanda. O backend devolve os treinos e a data em que eles devem ser revistos. Depois disso, tudo fica salvo no aparelho.</string>
+    <string name="home_empty_body">Gere um plano sob demanda. Depois de criado, ele fica salvo no aparelho e pronto para usar offline.</string>
     <string name="home_empty_cta">Gerar meu primeiro treino</string>
     <string name="home_quick_new_workout">Novo treino</string>
     <string name="home_quick_activity">Atividade</string>
@@ -76,7 +76,7 @@
     <string name="home_measurements_subtitle">Acompanhe peso e medidas ao longo do tempo</string>
     <string name="home_footnote_activity">Atividade avulsa (natação, aula, corrida) entra no histórico sem plano.</string>
     <string name="home_footnote_mobility">Rotinas curtas de mobilidade/alongamento para bem-estar e recuperação.</string>
-    <string name="home_footnote_privacy">Os treinos e as séries ficam salvos apenas neste aparelho. O backend só recebe dados quando você toca em Sincronizar, em Ajustes.</string>
+    <string name="home_footnote_privacy">Os treinos e as séries ficam salvos apenas neste aparelho. Os dados só saem daqui quando você toca em Sincronizar, em Ajustes.</string>
     <string name="home_tab_gym">Academia</string>
     <string name="home_tab_run">Corrida</string>
     <string name="home_tab_mobility">Mobilidade</string>
@@ -88,6 +88,7 @@
     <string name="home_today_activities">Atividades de hoje</string>
     <string name="home_rest_day">Dia de descanso</string>
     <string name="home_hero_today">Hoje — %1$s</string>
+    <string name="home_hero_today_hybrid">Hoje — %1$d sessões</string>
     <string name="home_hero_rest">Hoje é descanso</string>
     <string name="home_hero_next">Próximo: %1$s</string>
     <string name="home_hero_run_subtitle">Corrida • %1$d bloco(s)</string>
@@ -121,7 +122,7 @@
 
     <!-- H3-40: card de geração pendente na Home -->
     <string name="home_pending_titulo_andamento">Geração em andamento</string>
-    <string name="home_pending_subtitulo_andamento">O backend está preparando seu treino. Toque em Atualizar para ver se já ficou pronto.</string>
+    <string name="home_pending_subtitulo_andamento">Seu treino está sendo preparado. Toque em Atualizar para ver se já ficou pronto.</string>
     <string name="home_pending_titulo_falhou">A geração falhou</string>
     <string name="home_pending_btn_atualizar">Atualizar</string>
     <string name="home_pending_btn_cancelar">Cancelar</string>
@@ -160,7 +161,7 @@
     <string name="workout_none_body">Escolha um dia de treino na tela inicial para começar.</string>
     <string name="workout_started">Iniciado em %1$s</string>
     <string name="workout_progress">%1$d de %2$d séries concluídas</string>
-    <string name="workout_footer">Cada série é gravada no SQLite do aparelho assim que você confirma. Nada vai para o backend até você sincronizar.</string>
+    <string name="workout_footer">Cada série é gravada no aparelho assim que você confirma. Nada sai daqui até você sincronizar.</string>
     <string name="workout_no_sets">Nenhuma série registrada ainda.</string>
     <string name="workout_planned_sets">%1$d séries planejadas • descanso de %2$ds</string>
     <string name="workout_set">Série %1$d</string>
@@ -327,7 +328,7 @@
     <string name="generate_profile_height">Altura: %1$s cm</string>
     <string name="generate_profile_sex">Sexo: %1$s</string>
     <string name="generate_profile_imc">IMC: %1$s</string>
-    <string name="generate_ai_fallback">Se a IA não estiver disponível, o backend monta uma semana híbrida válida com os templates locais de corrida e mobilidade. Você sempre recebe um plano utilizável.</string>
+    <string name="generate_ai_fallback">Se a IA não estiver disponível, o app monta uma semana híbrida válida com os modelos locais de corrida e mobilidade. Você sempre recebe um plano utilizável.</string>
     <string name="generate_btn_generate_main">Gerar semana híbrida</string>
     <string name="generate_btn_generate_extra">Gerar plano complementar</string>
     <string name="generate_btn_generating">Gerando…</string>
@@ -617,7 +618,7 @@
     <string name="workout_swap_confirm">Trocar</string>
 
     <!-- Ajustes: corpo do card de sincronização -->
-    <string name="settings_sync_body">Os treinos e as séries ficam no SQLite do aparelho. Enviar ao servidor grava um snapshot completo (planos, treinos e séries) no banco do servidor. Restaurar do servidor baixa o snapshot deste código e substitui os dados locais — exporte um backup JSON antes.</string>
+    <string name="settings_sync_body">Os treinos e as séries ficam salvos no aparelho. Enviar ao servidor grava um snapshot completo (planos, treinos e séries). Restaurar do servidor baixa o snapshot deste código e substitui os dados locais — exporte um backup antes, se quiser voltar atrás.</string>
 
     <!-- Histórico -->
     <string name="history_pool_length">Piscina %1$d m</string>

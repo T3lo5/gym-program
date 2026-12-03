@@ -659,33 +659,53 @@ private fun TodayHeroCard(today: TodaySession, onStartDay: (Long) -> Unit) {
         ) {
             when (today) {
                 is TodaySession.Today -> {
+                    val sessions = today.days
+                    val title = if (sessions.size == 1) {
+                        stringResource(R.string.home_hero_today, sessions.first().day.name)
+                    } else {
+                        stringResource(R.string.home_hero_today_hybrid, sessions.size)
+                    }
                     Text(
-                        text = stringResource(R.string.home_hero_today, today.day.day.name),
+                        text = title,
                         style = MaterialTheme.typography.headlineLarge,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.semantics { heading() },
                     )
-                    Text(
-                        text = when (SessionKind.fromModality(today.day.day.modality)) {
-                            SessionKind.RUN -> stringResource(R.string.home_hero_run_subtitle, today.day.exercises.size)
-                            SessionKind.MOBILITY -> stringResource(R.string.home_hero_mobility_subtitle, today.day.exercises.size)
+                    sessions.forEach { session ->
+                        val subtitle = when (SessionKind.fromModality(session.day.modality)) {
+                            SessionKind.RUN -> stringResource(R.string.home_hero_run_subtitle, session.exercises.size)
+                            SessionKind.MOBILITY -> stringResource(R.string.home_hero_mobility_subtitle, session.exercises.size)
                             SessionKind.STRENGTH -> stringResource(
                                 R.string.home_hero_strength_subtitle,
-                                today.day.exercises.size,
-                                if (today.day.exercises.size != 1) "s" else "",
+                                session.exercises.size,
+                                if (session.exercises.size != 1) "s" else "",
                             )
-                        },
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                    )
-                    Button(
-                        onClick = { onStartDay(today.day.day.id) },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text(stringResource(R.string.action_start))
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = session.day.name,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                Text(
+                                    text = subtitle,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                )
+                            }
+                            Button(onClick = { onStartDay(session.day.id) }) {
+                                Text(stringResource(R.string.action_start))
+                            }
+                        }
                     }
                 }
                 is TodaySession.Next -> {
+                    val next = today.days.firstOrNull { !it.day.isRestDay } ?: today.days.first()
                     Text(
                         text = stringResource(R.string.home_hero_rest),
                         style = MaterialTheme.typography.headlineLarge,
@@ -693,7 +713,7 @@ private fun TodayHeroCard(today: TodaySession, onStartDay: (Long) -> Unit) {
                         modifier = Modifier.semantics { heading() },
                     )
                     Text(
-                        text = stringResource(R.string.home_hero_next, today.day.day.name),
+                        text = stringResource(R.string.home_hero_next, next.day.name),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onPrimaryContainer,
                     )

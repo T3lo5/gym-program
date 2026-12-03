@@ -87,7 +87,7 @@ fun ExerciseImage(
             .size(size)
             .clip(shape)
             .semantics { this.contentDescription = description },
-        contentScale = ContentScale.Crop,
+        contentScale = ContentScale.Fit,
         loading = { ExerciseImageFallback(exerciseName, size, accent = accent) },
         error = { ExerciseImageFallback(exerciseName, size, accent = accent) },
     )

@@ -1090,7 +1090,10 @@ class AppViewModel(
             }
             val todayWeekday = LocalDate.now().get(ChronoField.DAY_OF_WEEK)
             when (val today = todaySessionSelector(plan.days, todayWeekday)) {
-                is TodaySession.Today -> startWorkout(today.day.day.id)
+                is TodaySession.Today -> {
+                    val target = today.days.first()
+                    startWorkout(target.day.id)
+                }
                 TodaySession.Rest -> publishIdleWearState()
                 is TodaySession.Next -> publishIdleWearState()
             }
@@ -1166,8 +1169,8 @@ class AppViewModel(
         val weekday = java.time.LocalDate.now().get(java.time.temporal.ChronoField.DAY_OF_WEEK)
         val dayName = activePlan.value?.days?.let { dias ->
             when (val hoje = todaySessionSelector(dias, weekday)) {
-                is TodaySession.Today -> hoje.day.day.name
-                is TodaySession.Next -> hoje.day.day.name
+                is TodaySession.Today -> hoje.days.joinToString(" + ") { it.day.name }
+                is TodaySession.Next -> hoje.days.firstOrNull()?.day?.name.orEmpty()
                 TodaySession.Rest -> ""
             }
         } ?: ""
@@ -1952,6 +1955,7 @@ class AppViewModel(
                         reviewAfterWeeks = reviewAfterWeeks,
                     ),
                     kind = "main",
+                    mergeHybrid = true,
                 )
                 // H3-45: a revisão aprovada é o novo main; seleciona-o.
                 _selectedPlanId.value = planId
@@ -2043,7 +2047,10 @@ class AppViewModel(
             }
             val todayWeekday = LocalDate.now().get(ChronoField.DAY_OF_WEEK)
             when (val today = todaySessionSelector(plan.days, todayWeekday)) {
-                is TodaySession.Today -> startWorkout(today.day.day.id)
+                is TodaySession.Today -> {
+                    val target = today.days.first()
+                    startWorkout(target.day.id)
+                }
                 else -> _message.value = context.getString(R.string.msg_no_workout_today)
             }
         }

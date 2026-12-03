@@ -60,7 +60,7 @@
 
     <!-- Home -->
     <string name="home_empty_title">No workouts yet</string>
-    <string name="home_empty_body">Generate a plan on demand. The backend returns the workouts and the date they should be reviewed. After that, everything stays saved on the device.</string>
+    <string name="home_empty_body">Generate a plan on demand. Once created, it stays saved on your device and ready to use offline.</string>
     <string name="home_empty_cta">Generate my first workout</string>
     <string name="home_quick_new_workout">New workout</string>
     <string name="home_quick_activity">Activity</string>
@@ -76,7 +76,7 @@
     <string name="home_measurements_subtitle">Track weight and measurements over time</string>
     <string name="home_footnote_activity">Unplanned activity (swimming, class, running) goes to history without a plan.</string>
     <string name="home_footnote_mobility">Short mobility/stretching routines for well-being and recovery.</string>
-    <string name="home_footnote_privacy">Workouts and sets are saved only on this device. The backend only receives data when you tap Sync, in Settings.</string>
+    <string name="home_footnote_privacy">Workouts and sets are saved only on this device. Data only leaves here when you tap Sync, in Settings.</string>
     <string name="home_tab_gym">Gym</string>
     <string name="home_tab_run">Run</string>
     <string name="home_tab_mobility">Mobility</string>
@@ -88,6 +88,7 @@
     <string name="home_today_activities">Today\'s activities</string>
     <string name="home_rest_day">Rest day</string>
     <string name="home_hero_today">Today — %1$s</string>
+    <string name="home_hero_today_hybrid">Today — %1$d sessions</string>
     <string name="home_hero_rest">Today is rest</string>
     <string name="home_hero_next">Next: %1$s</string>
     <string name="home_hero_run_subtitle">Run • %1$d block(s)</string>
@@ -121,7 +122,7 @@
 
     <!-- H3-40: pending generation card on Home -->
     <string name="home_pending_titulo_andamento">Generation in progress</string>
-    <string name="home_pending_subtitulo_andamento">The backend is preparing your workout. Tap Update to check if it\'s ready.</string>
+    <string name="home_pending_subtitulo_andamento">Your workout is being prepared. Tap Update to check if it\'s ready.</string>
     <string name="home_pending_titulo_falhou">Generation failed</string>
     <string name="home_pending_btn_atualizar">Update</string>
     <string name="home_pending_btn_cancelar">Cancel</string>
@@ -157,7 +158,7 @@
     <string name="workout_none_body">Choose a workout day on the home screen to start.</string>
     <string name="workout_started">Started at %1$s</string>
     <string name="workout_progress">%1$d of %2$d sets completed</string>
-    <string name="workout_footer">Each set is saved to the device SQLite as soon as you confirm. Nothing goes to the backend until you sync.</string>
+    <string name="workout_footer">Each set is saved on your device as soon as you confirm. Nothing leaves here until you sync.</string>
     <string name="workout_no_sets">No sets recorded yet.</string>
     <string name="workout_planned_sets">%1$d sets planned • %2$ds rest</string>
     <string name="workout_set">Set %1$d</string>
@@ -324,7 +325,7 @@
     <string name="generate_profile_height">Height: %1$s cm</string>
     <string name="generate_profile_sex">Sex: %1$s</string>
     <string name="generate_profile_imc">BMI: %1$s</string>
-    <string name="generate_ai_fallback">If the AI is not available, the backend builds a valid hybrid week with the local running and mobility templates. You always get a usable plan.</string>
+    <string name="generate_ai_fallback">If the AI is not available, the app builds a valid hybrid week with the local running and mobility templates. You always get a usable plan.</string>
     <string name="generate_btn_generate_main">Generate hybrid week</string>
     <string name="generate_btn_generate_extra">Generate supplementary plan</string>
     <string name="generate_btn_generating">Generating…</string>
@@ -614,7 +615,7 @@
     <string name="workout_swap_confirm">Swap</string>
 
     <!-- Ajustes: corpo do card de sincronização -->
-    <string name="settings_sync_body">Workouts and sets stay in the device\'s SQLite. Sending to the server writes a full snapshot (plans, workouts and sets) to the server database. Restoring from the server downloads this ID\'s snapshot and replaces the local data — export a JSON backup first.</string>
+    <string name="settings_sync_body">Workouts and sets stay saved on your device. Sending to the server writes a full snapshot (plans, workouts and sets). Restoring from the server downloads this ID\'s snapshot and replaces local data — export a backup first if you want a way back.</string>
 
     <!-- Histórico -->
     <string name="history_pool_length">Pool %1$d m</string>

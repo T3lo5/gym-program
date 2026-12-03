@@ -747,7 +747,7 @@ class WorkoutScreenTest {
         // da nota — última linha do card — visível e clicável.
         composeRule
             .onNode(hasScrollAction())
-            .performScrollToNode(hasText("Cada série é gravada no SQLite", substring = true))
+            .performScrollToNode(hasText("Cada série é gravada no aparelho", substring = true))
         composeRule.onNodeWithText("Adicionar nota do exercício").performClick()
         composeRule.onNodeWithText("Observações do treino").assertIsDisplayed()
 
@@ -807,7 +807,7 @@ class WorkoutScreenTest {
         // da nota — última linha do card — visível (padrão dos demais testes).
         composeRule
             .onNode(hasScrollAction())
-            .performScrollToNode(hasText("Cada série é gravada no SQLite", substring = true))
+            .performScrollToNode(hasText("Cada série é gravada no aparelho", substring = true))
         composeRule.onNodeWithText("Nota do exercício no plano").assertIsDisplayed()
         composeRule.onNodeWithText("puxar a barra até o peito").assertIsDisplayed()
     }
@@ -834,7 +834,7 @@ class WorkoutScreenTest {
         // deixa o fim do card visível (padrão dos testes de nota/superset).
         composeRule
             .onNode(hasScrollAction())
-            .performScrollToNode(hasText("Cada série é gravada no SQLite", substring = true))
+            .performScrollToNode(hasText("Cada série é gravada no aparelho", substring = true))
         composeRule.onNodeWithText("Aplicar ao plano").assertIsDisplayed()
         composeRule.onNodeWithText("Sugestão: 42,5 kg", substring = true).assertIsDisplayed()
     }
@@ -888,7 +888,7 @@ class WorkoutScreenTest {
 
         composeRule
             .onNode(hasScrollAction())
-            .performScrollToNode(hasText("Cada série é gravada no SQLite", substring = true))
+            .performScrollToNode(hasText("Cada série é gravada no aparelho", substring = true))
         composeRule.onNodeWithText("Aplicar ao plano").performClick()
 
         composeRule.waitForIdle()
