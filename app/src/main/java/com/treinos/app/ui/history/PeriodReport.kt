@@ -49,22 +49,20 @@ data class PeriodReport(
  * (duplicatas contam uma vez — o [Set] garante). Datas futuras (`> today`)
  * são descartadas antes de qualquer cálculo.
  *
- * `currentDays`: se `today` está no conjunto, conta para trás a partir de
- * hoje; senão, se `today.minusDays(1)` está, conta para trás a partir de
- * ontem; senão `0`. `bestDays` é a maior sequência consecutiva do conjunto.
+ * Descanso não pune: uma folga de 1 dia entre atividades não quebra a sequência;
+ * 2 dias seguidos sem atividade quebram. Dias de descanso não contam no total,
+ * apenas dias com atividade concluída contam.
+ *
+ * `currentDays`: conta para trás a partir da atividade mais recente alcançável
+ * desde hoje/ontem com no máximo 1 dia de folga entre atividades. `bestDays` é
+ * a maior sequência tolerante do conjunto.
  */
 fun buildStreak(completedDates: Set<LocalDate>, today: LocalDate): StreakSummary {
     val dates = completedDates.filterTo(mutableSetOf()) { !it.isAfter(today) }
-    val current = when {
-        today in dates -> runLengthEndingAt(dates, today)
-        today.minusDays(1) in dates -> runLengthEndingAt(dates, today.minusDays(1))
-        else -> 0
-    }
+    val current = currentStreakDays(dates, today)
     var best = 0
-    var run = 0
-    val sorted = dates.sorted()
-    sorted.forEachIndexed { index, day ->
-        run = if (index > 0 && sorted[index - 1].plusDays(1) == day) run + 1 else 1
+    for (day in dates) {
+        val run = runLengthEndingAt(dates, day)
         if (run > best) best = run
     }
     return StreakSummary(
@@ -74,13 +72,36 @@ fun buildStreak(completedDates: Set<LocalDate>, today: LocalDate): StreakSummary
     )
 }
 
-/** Quantos dias consecutivos terminam em [anchor], contando para trás. */
-private fun runLengthEndingAt(dates: Set<LocalDate>, anchor: LocalDate): Int {
-    var length = 0
-    var day = anchor
-    while (day in dates) {
-        length++
+private fun currentStreakDays(dates: Set<LocalDate>, today: LocalDate): Int {
+    // Anchor: most recent active day reachable from today with <=1 rest day gap.
+    var gap = 0
+    var day = today
+    while (gap <= 1) {
+        if (day in dates) return runLengthEndingAt(dates, day)
         day = day.minusDays(1)
+        gap++
+    }
+    return 0
+}
+
+/** Quantos dias de atividade terminam em [anchor], tolerando 1 dia de folga. */
+private fun runLengthEndingAt(dates: Set<LocalDate>, anchor: LocalDate): Int {
+    if (anchor !in dates) return 0
+    var length = 1
+    var day = anchor.minusDays(1)
+    while (true) {
+        if (day in dates) {
+            length++
+            day = day.minusDays(1)
+            continue
+        }
+        val prev = day.minusDays(1)
+        if (prev in dates) { // folga tolerada: não conta, mas mantém cadeia
+            length++
+            day = prev.minusDays(1)
+            continue
+        }
+        break
     }
     return length
 }

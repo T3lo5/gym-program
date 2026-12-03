@@ -50,8 +50,8 @@ class PeriodReportTest {
 
     @Test
     fun streak_quebrada_zera_atual_mantem_melhor() {
-        // Critério 2: cinco dias consecutivos na semana passada e nenhum nos
-        // últimos dois dias → atual 0, melhor 5.
+        // Critério 2: cinco dias consecutivos na semana passada e gap de 2 dias
+        // até hoje → atual 0, melhor 5.
         val dates = (5 downTo 1).map { today.minusDays(it.toLong() + 2) }.toSet()
 
         val streak = buildStreak(dates, today)
@@ -59,6 +59,30 @@ class PeriodReportTest {
         assertEquals(0, streak.currentDays)
         assertEquals(5, streak.bestDays)
         assertEquals(today.minusDays(3), streak.lastCompletedDate)
+    }
+
+    @Test
+    fun streak_tolera_um_dia_de_folga() {
+        // Audit item 4: um dia de descanso entre atividades não quebra a
+        // sequência; 2 dias seguidos sem atividade quebram.
+        val dates = setOf(today.minusDays(4), today.minusDays(2), today)
+
+        val streak = buildStreak(dates, today)
+
+        assertEquals(3, streak.currentDays)
+        assertEquals(3, streak.bestDays)
+        assertEquals(today, streak.lastCompletedDate)
+    }
+
+    @Test
+    fun streak_dois_dias_sem_atividade_quebra() {
+        val dates = setOf(today.minusDays(5), today.minusDays(3), today)
+
+        val streak = buildStreak(dates, today)
+
+        assertEquals(1, streak.currentDays)
+        assertEquals(2, streak.bestDays)
+        assertEquals(today, streak.lastCompletedDate)
     }
 
     @Test
