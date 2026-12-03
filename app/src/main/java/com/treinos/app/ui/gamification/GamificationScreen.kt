@@ -15,13 +15,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.FitnessCenter
+import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.filled.ThumbUp
-import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.filled.MilitaryTech
+import androidx.compose.material.icons.filled.WorkspacePremium
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -43,15 +44,13 @@ import com.treinos.app.ui.components.ScreenTopBar
 import com.treinos.app.ui.components.SectionTitle
 
 private fun badgeIcon(id: String): ImageVector = when (id) {
-    "primeiro_treino" -> Icons.Default.CheckCircle
-    "semana_de_ouro" -> Icons.Default.Star
-    "marcador_cem" -> Icons.Default.Star
-    "estreia_de_streak" -> Icons.Default.Warning
-    "semana_ininterrupta" -> Icons.Default.DateRange
-    "primeiro_recorde" -> Icons.Default.ThumbUp
-    "colecionador_de_recordes" -> Icons.Default.Star
-    "maratonista_modalidade" -> Icons.Default.CheckCircle
-    else -> Icons.Default.Star
+    "primeiro_treino" -> Icons.Default.FitnessCenter
+    "semana_de_ouro" -> Icons.Default.EmojiEvents
+    "marcador_cem" -> Icons.Default.MilitaryTech
+    "estreia_de_streak", "semana_ininterrupta" -> Icons.Default.LocalFireDepartment
+    "primeiro_recorde", "colecionador_de_recordes" -> Icons.Default.WorkspacePremium
+    "maratonista_modalidade" -> Icons.Default.Bolt
+    else -> Icons.Default.EmojiEvents
 }
 
 private fun Int.toColor(): Color = Color(this)
@@ -81,27 +80,22 @@ fun GamificationScreen(
                     containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                 ),
             ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Text(
-                        text = state.levelTitle,
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.Bottom,
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Nível ${state.level} — ${state.levelTitle}",
-                                style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                        }
+                        Text(
+                            text = "Nível ${state.level} — ${state.levelTitle}",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.weight(1f),
+                        )
                         val nextXp = state.xp + state.xpToNext
                         Text(
                             text = "${state.xp} / $nextXp XP",
@@ -110,22 +104,19 @@ fun GamificationScreen(
                             color = MaterialTheme.colorScheme.primary,
                         )
                     }
-                    Spacer(modifier = Modifier.height(8.dp))
                     val levelFloor = xpRequiredForLevel(state.level)
-                    val levelCeil = levelFloor + (state.xp - levelFloor) + state.xpToNext
                     val inLevel = (state.xp - levelFloor).coerceAtLeast(0)
-                    val span = (levelCeil - levelFloor).coerceAtLeast(1)
+                    val span = (state.xpToNext + inLevel).coerceAtLeast(1)
                     val progress = if (state.xpToNext <= 0) 1f else (inLevel.toFloat() / span.toFloat()).coerceIn(0f, 1f)
                     LinearProgressIndicator(
                         progress = { progress },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(10.dp)
-                            .clip(RoundedCornerShape(5.dp)),
+                            .height(8.dp)
+                            .clip(RoundedCornerShape(4.dp)),
                         color = MaterialTheme.colorScheme.primary,
                         trackColor = MaterialTheme.colorScheme.surfaceVariant,
                     )
-                    Spacer(modifier = Modifier.height(6.dp))
                     Text(
                         text = if (state.xpToNext > 0) "Faltam ${state.xpToNext} XP para o próximo nível"
                         else "Nível máximo alcançado",
