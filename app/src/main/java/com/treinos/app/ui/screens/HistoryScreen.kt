@@ -17,9 +17,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import android.content.Intent
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Edit
@@ -139,6 +142,7 @@ fun HistoryScreen(
     onOpenExerciseHistory: (String) -> Unit = {},
     onEditActivity: (Long) -> Unit = {},
     onDeleteActivity: (Long) -> Unit = {},
+    onDeleteSession: (Long) -> Unit = {},
     muscleByExerciseId: Map<String, String> = emptyMap(),
     onGenerate: () -> Unit = {},
     onUpdateSet: (SetLogEntity, SetInput) -> Unit = { _, _ -> },
@@ -975,6 +979,7 @@ private fun SessionCard(
     onOpenExerciseHistory: (String) -> Unit,
     onUpdateSet: (SetLogEntity, SetInput) -> Unit,
     onDeleteSet: (SetLogEntity) -> Unit,
+    onDeleteSession: (Long) -> Unit = {},
 ) {
     var expanded by remember(session.session.id) { mutableStateOf(false) }
     // H3-54: a folha "Editar séries" só existe para sessão concluída. Como na
@@ -983,6 +988,7 @@ private fun SessionCard(
     var showEditSheet by rememberSaveable(session.session.id) { mutableStateOf(false) }
     var editSetId by rememberSaveable { mutableStateOf<Long?>(null) }
     var deleteSetId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var confirmDeleteSession by rememberSaveable(session.session.id) { mutableStateOf(false) }
     val totalSets = session.exercises.sumOf { it.sets.size }
     val completed = session.session.status == STATUS_COMPLETED
     // H3-52: estados de acessibilidade resolvidos na composição.
@@ -1084,7 +1090,8 @@ private fun SessionCard(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .minimumInteractiveComponentSize(),
+                                .minimumInteractiveComponentSize()
+                                .semantics(mergeDescendants = true) {},
                             horizontalArrangement = Arrangement.spacedBy(TreinosSpacing.spaceS),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
@@ -1146,11 +1153,26 @@ private fun SessionCard(
 
                 // H3-54: corrigir registro de treino passado — só sessão concluída.
                 if (completed) {
-                    TextButton(
-                        onClick = { showEditSheet = true },
-                        modifier = Modifier.minimumInteractiveComponentSize(),
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(stringResource(R.string.history_edit_sets))
+                        TextButton(
+                            onClick = { confirmDeleteSession = true },
+                            modifier = Modifier.minimumInteractiveComponentSize(),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.history_delete_session),
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
+                        TextButton(
+                            onClick = { showEditSheet = true },
+                            modifier = Modifier.minimumInteractiveComponentSize(),
+                        ) {
+                            Text(stringResource(R.string.history_edit_sets))
+                        }
                     }
                 }
             }
@@ -1168,6 +1190,21 @@ private fun SessionCard(
             onEditSet = { _, set -> editSetId = set.id },
         )
     }
+
+    val sessionLabel = session.session.dayName.ifBlank { stringResource(R.string.screen_workout) }
+    ConfirmationDialog(
+        visible = confirmDeleteSession,
+        onDismiss = { confirmDeleteSession = false },
+        onConfirm = {
+            confirmDeleteSession = false
+            expanded = false
+            onDeleteSession(session.session.id)
+        },
+        title = stringResource(R.string.history_delete_session_title),
+        message = stringResource(R.string.history_delete_session_body, sessionLabel),
+        confirmLabel = stringResource(R.string.history_delete_session),
+        isDestructive = true,
+    )
 
     val editTarget = editSetId?.let { id ->
         session.exercises.firstNotNullOfOrNull { exercise ->
@@ -1221,6 +1258,49 @@ private fun SessionCard(
  * séries gravadas; tocar numa série abre o mesmo diálogo da H3-27, com as
  * mesmas validações. A lista vem do Room: editar/excluir recalcula na hora.
  */
+private fun buildWorkoutShareText(session: SessionWithExercises): String {
+    val date = sessionDay(session)
+    val title = session.session.title.ifBlank {
+        session.session.dayName.ifBlank { session.session.planName.ifBlank { session.session.source } }
+    }
+    val sb = StringBuilder()
+    sb.appendLine(title)
+    sb.appendLine("Data: $date")
+    sb.appendLine("Status: ${session.session.status}")
+    session.session.totalDurationSeconds?.let { secs ->
+        val m = secs / 60
+        val sRem = secs % 60
+        sb.appendLine("Duração: ${m}m ${sRem}s")
+    }
+    session.session.sessionRpe?.let { sb.appendLine("RPE sessão: $it") }
+    val notes = session.session.notes?.trim().orEmpty()
+    if (notes.isNotBlank()) {
+        sb.appendLine("Notas: $notes")
+    }
+    sb.appendLine()
+    session.exercises.sortedBy { it.exercise.exerciseOrder }.forEach { ex ->
+        val name = ex.exercise.exerciseName.ifBlank { "Exercício" }
+        val sets = ex.sets.sortedBy { it.setNumber }
+        if (sets.isEmpty()) {
+            sb.appendLine("- $name: sem séries")
+        } else {
+            sb.appendLine("- $name")
+            sets.forEach { set ->
+                val reps = set.reps?.toString() ?: "-"
+                val w = set.weightKg?.let { formatDecimal(it, 1) } ?: "-"
+                val extras = buildList {
+                    set.rpe?.let { add("RPE ${formatDecimal(it, 1)}") }
+                    set.rir?.let { add("RIR $it") }
+                    if (set.setType.isNotBlank() && set.setType != "normal") add(set.setType)
+                }
+                val suffix = if (extras.isEmpty()) "" else " (${extras.joinToString(", ")})"
+                sb.appendLine("  ${set.setNumber}. ${w} kg x $reps$suffix")
+            }
+        }
+    }
+    return sb.toString().trim()
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SessionSetsEditSheet(
@@ -1228,6 +1308,7 @@ private fun SessionSetsEditSheet(
     onDismiss: () -> Unit,
     onEditSet: (SessionExerciseWithSets, SetLogEntity) -> Unit,
 ) {
+    val context = LocalContext.current
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
@@ -1236,16 +1317,40 @@ private fun SessionSetsEditSheet(
                 .padding(bottom = TreinosSpacing.spaceXL),
             verticalArrangement = Arrangement.spacedBy(TreinosSpacing.spaceXs),
         ) {
-            Text(
-                text = stringResource(R.string.history_edit_sets_title),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-            )
-            Text(
-                text = stringResource(R.string.history_edit_sets_helper),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.history_edit_sets_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        text = stringResource(R.string.history_edit_sets_helper),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                IconButton(
+                    onClick = {
+                        val shareText = buildWorkoutShareText(session)
+                        val intent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(android.content.Intent.EXTRA_SUBJECT, context.getString(R.string.history_share_title))
+                            putExtra(android.content.Intent.EXTRA_TEXT, shareText)
+                        }
+                        context.startActivity(android.content.Intent.createChooser(intent, context.getString(R.string.history_share_chooser)))
+                    },
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Share,
+                        contentDescription = stringResource(R.string.history_share),
+                    )
+                }
+            }
             if (session.exercises.isEmpty()) {
                 Text(
                     text = stringResource(R.string.history_series_empty),

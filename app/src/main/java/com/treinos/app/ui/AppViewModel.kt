@@ -2558,6 +2558,24 @@ class AppViewModel(
         }
     }
 
+    fun deleteHistorySession(sessionId: Long) {
+        viewModelScope.launch {
+            try {
+                repository.deleteSession(sessionId)
+                if (_activeSessionId.value == sessionId) {
+                    _activeSessionId.value = null
+                    restJob?.cancel()
+                    restJob = null
+                    clearRestState()
+                    syncWearState()
+                }
+                _message.value = context.getString(R.string.msg_session_deleted)
+            } catch (error: Exception) {
+                _message.value = uiErrorMessage(error, context, R.string.msg_delete_session_error)
+            }
+        }
+    }
+
     // ---------------- Mobilidade ----------------
 
     /**

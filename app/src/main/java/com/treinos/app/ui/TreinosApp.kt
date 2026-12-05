@@ -620,6 +620,7 @@ fun TreinosApp(viewModel: AppViewModel) {
                     // H3-54: corrigir séries de sessão concluída direto do Histórico.
                     onUpdateSet = { set, input -> viewModel.updateHistorySet(set, input) },
                     onDeleteSet = viewModel::deleteHistorySet,
+                    onDeleteSession = viewModel::deleteHistorySession,
                     requestedMonth = historyMonthRequest,
                 )
 

@@ -413,6 +413,11 @@
     <string name="history_activity_edit">Edit</string>
     <string name="history_activity_delete_title">Delete the record?</string>
     <string name="history_activity_delete_body">%1$s leaves the history and the next backup. Cannot be undone.</string>
+    <string name="history_delete_session_title">Delete workout?</string>
+    <string name="history_delete_session_body">%1$s leaves the history and the next backup. Cannot be undone.</string>
+    <string name="history_delete_session">Delete workout</string>
+    <string name="msg_session_deleted">Workout deleted.</string>
+    <string name="msg_delete_session_error">Could not delete the workout.</string>
     <string name="history_session_done">Completed</string>
     <string name="history_session_in_progress">In progress</string>
     <string name="history_badge_done">Done</string>
@@ -982,4 +987,9 @@
     <string name="settings_gen_stats_rate">Local fallback: %1$d%%</string>
     <string name="settings_gen_stats_latency">Latency: half within %1$ds; 9 in 10 within %2$ds</string>
     <string name="settings_gen_stats_privacy">Nothing leaves the device: no identifier, prompt or AI answer is stored.</string>
+
+    <!-- H8-1: share workout summary -->
+    <string name="history_share">Share</string>
+    <string name="history_share_title">Workout summary</string>
+    <string name="history_share_chooser">Share workout</string>
 </resources>
