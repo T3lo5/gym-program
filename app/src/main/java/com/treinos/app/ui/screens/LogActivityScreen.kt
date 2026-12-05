@@ -163,11 +163,18 @@ fun LogActivityScreen(
     val persistedDraft = remember(preferences) {
         ActivityLogDraftCodec.decode(preferences.activityDraftV1)
     }
+    val initialDraft = remember(prefill, persistedDraft) { activityLogDraftFrom(prefill, persistedDraft) }
     var draft by rememberSaveable(
         inputs = arrayOf(prefill),
         stateSaver = ActivityLogDraftSaver,
-    ) { mutableStateOf(activityLogDraftFrom(prefill, persistedDraft)) }
+    ) { mutableStateOf(initialDraft) }
     var showDeleteDialog by rememberSaveable { mutableStateOf(false) }
+    var showDiscardDialog by rememberSaveable { mutableStateOf(false) }
+    val isDirty = draft != initialDraft
+    val guardedBack = {
+        if (isDirty) showDiscardDialog = true else onBack()
+    }
+    androidx.activity.compose.BackHandler(enabled = isDirty) { showDiscardDialog = true }
 
     // Persiste o rascunho a cada mudança (debounce 300 ms) — sobrevive à morte
     // do processo. A rotação já é coberta pelo `ActivityLogDraftSaver`.
@@ -188,7 +195,7 @@ fun LogActivityScreen(
                 } else {
                     stringResource(R.string.screen_log_activity)
                 },
-                onBack = onBack,
+                onBack = guardedBack,
             )
         },
     ) { padding ->
@@ -384,6 +391,20 @@ fun LogActivityScreen(
             message = stringResource(R.string.log_activity_delete_body),
             confirmLabel = stringResource(R.string.common_delete),
             isDestructive = true,
+        )
+    }
+    if (showDiscardDialog) {
+        ConfirmationDialog(
+            visible = true,
+            onDismiss = { showDiscardDialog = false },
+            onConfirm = {
+                showDiscardDialog = false
+                onBack()
+            },
+            title = stringResource(R.string.log_discard_title),
+            message = stringResource(R.string.log_discard_body),
+            confirmLabel = stringResource(R.string.log_discard_confirm),
+            isDestructive = false,
         )
     }
 }
