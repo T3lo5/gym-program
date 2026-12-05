@@ -129,6 +129,17 @@ fun TreinosApp(viewModel: AppViewModel) {
     val downloadError by viewModel.downloadError.collectAsStateWithLifecycle()
     val backupImportState by viewModel.backupImportState.collectAsStateWithLifecycle()
     val backupMessage by viewModel.backupMessage.collectAsStateWithLifecycle()
+    val autoBackupEnabled by viewModel.autoBackupEnabled.collectAsStateWithLifecycle()
+    val autoBackupUri by viewModel.autoBackupUri.collectAsStateWithLifecycle()
+    val autoBackupLastRunAt by viewModel.autoBackupLastRunAt.collectAsStateWithLifecycle()
+    val autoBackupLastError by viewModel.autoBackupLastError.collectAsStateWithLifecycle()
+    val autoBackupDestinationName = remember(autoBackupUri) {
+        autoBackupUri?.let { android.net.Uri.parse(it).lastPathSegment?.substringAfterLast(':') ?: it }
+    }
+    val autoBackupLastStatus = remember(autoBackupLastRunAt) {
+        if (autoBackupLastRunAt <= 0L) null
+        else java.text.SimpleDateFormat("dd/MM HH:mm", java.util.Locale.getDefault()).format(java.util.Date(autoBackupLastRunAt))
+    }
     // H4-7: exportar CSV e importar de Strong/Hevy.
     val csvImportState by viewModel.csvImportState.collectAsStateWithLifecycle()
     val csvMessage by viewModel.csvMessage.collectAsStateWithLifecycle()
@@ -203,6 +214,24 @@ fun TreinosApp(viewModel: AppViewModel) {
                 )
             }
         }
+    }
+
+    // H3-9: destino do backup automático (SAF). Persistimos a permissão para
+    // o WorkManager conseguir escrever mesmo após reinício.
+    val autoBackupLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        try {
+            context.contentResolver.takePersistableUriPermission(
+                uri,
+                android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                    android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+            )
+        } catch (_: Exception) {
+            // Alguns provedores não dão persistable; seguimos com a URI.
+        }
+        viewModel.setAutoBackupUri(uri.toString())
     }
 
     val importLauncher = rememberLauncherForActivityResult(
@@ -710,6 +739,17 @@ fun TreinosApp(viewModel: AppViewModel) {
                     onConfirmImport = { viewModel.confirmImport() },
                     onCancelImport = { viewModel.cancelImport() },
                     onClearBackupMessage = { viewModel.clearBackupMessage() },
+                    // H3-9: backup automático local (SAF + WorkManager).
+                    autoBackupEnabled = autoBackupEnabled,
+                    autoBackupDestination = autoBackupUri,
+                    autoBackupLastStatus = autoBackupLastRunAt?.let { java.time.Instant.ofEpochMilli(it).toString() },
+                    autoBackupLastError = autoBackupLastError,
+                    onAutoBackupEnabledChanged = viewModel::setAutoBackupEnabled,
+                    onChooseAutoBackupFolder = {
+                        autoBackupLauncher.launch("treinos-backup-auto.json")
+                    },
+                    onRunAutoBackupNow = { viewModel.runAutoBackupNow(context) },
+                    onClearAutoBackupError = viewModel::clearAutoBackupError,
                     // H4-7: CSV — exportar "Treinos" e importar de Strong/Hevy.
                     csvImportState = csvImportState,
                     csvMessage = csvMessage,

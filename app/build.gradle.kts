@@ -224,6 +224,7 @@ dependencies {
     // 1.1.0 é a última versão estável (a linha 1.2.x está em alpha) e exige
     // compileSdk 36 + AGP 8.9.1 (aar-metadata do artefato).
     implementation("androidx.health.connect:connect-client:1.1.0")
+    implementation("androidx.work:work-runtime-ktx:2.9.1")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
 

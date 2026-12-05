@@ -359,6 +359,64 @@ class AppPreferences private constructor(
         prefs.edit().putStringSet(KEY_WEAR_SET_REVISIONS, revisions).apply()
     }
 
+    // ---------------- Backup automático local (H3-9) ----------------
+    // Nunca importa automaticamente. Só copia o JSON para o URI SAF escolhido.
+
+    var autoBackupEnabled: Boolean
+        get() = prefs.getBoolean(KEY_AUTO_BACKUP_ENABLED, false)
+        set(value) { prefs.edit().putBoolean(KEY_AUTO_BACKUP_ENABLED, value).apply() }
+
+    /** URI SAF (persistida via takePersistableUriPermission) ou null. */
+    var autoBackupUri: String?
+        get() = prefs.getString(KEY_AUTO_BACKUP_URI, null)
+        set(value) {
+            if (value == null) prefs.edit().remove(KEY_AUTO_BACKUP_URI).apply()
+            else prefs.edit().putString(KEY_AUTO_BACKUP_URI, value).apply()
+        }
+
+    var autoBackupLastSuccessAt: Long
+        get() = prefs.getLong(KEY_AUTO_BACKUP_LAST_SUCCESS_AT, 0L)
+        set(value) { prefs.edit().putLong(KEY_AUTO_BACKUP_LAST_SUCCESS_AT, value).apply() }
+
+    /** Alias usado pela UI; mesmo instante do último sucesso. */
+    var autoBackupLastRunAt: Long
+        get() = autoBackupLastSuccessAt
+        set(value) { autoBackupLastSuccessAt = value }
+
+    /** Último erro (curto) ou null; limpo em sucesso. */
+    var autoBackupLastError: String?
+        get() = prefs.getString(KEY_AUTO_BACKUP_LAST_ERROR, null)
+        set(value) {
+            if (value == null) prefs.edit().remove(KEY_AUTO_BACKUP_LAST_ERROR).apply()
+            else prefs.edit().putString(KEY_AUTO_BACKUP_LAST_ERROR, value).apply()
+        }
+
+    var autoBackupLastErrorAt: Long
+        get() = prefs.getLong(KEY_AUTO_BACKUP_LAST_ERROR_AT, 0L)
+        set(value) { prefs.edit().putLong(KEY_AUTO_BACKUP_LAST_ERROR_AT, value).apply() }
+
+    fun recordAutoBackupSuccess(at: Long = System.currentTimeMillis()) {
+        prefs.edit()
+            .putLong(KEY_AUTO_BACKUP_LAST_SUCCESS_AT, at)
+            .remove(KEY_AUTO_BACKUP_LAST_ERROR)
+            .remove(KEY_AUTO_BACKUP_LAST_ERROR_AT)
+            .apply()
+    }
+
+    fun recordAutoBackupError(message: String, at: Long = System.currentTimeMillis()) {
+        prefs.edit()
+            .putString(KEY_AUTO_BACKUP_LAST_ERROR, message.take(200))
+            .putLong(KEY_AUTO_BACKUP_LAST_ERROR_AT, at)
+            .apply()
+    }
+
+    fun clearAutoBackupError() {
+        prefs.edit()
+            .remove(KEY_AUTO_BACKUP_LAST_ERROR)
+            .remove(KEY_AUTO_BACKUP_LAST_ERROR_AT)
+            .apply()
+    }
+
     companion object {
         /** Nome do arquivo de prefs (vira treinos_prefs.xml no disco; rules de backup o citam). */
         const val PREFS_NAME = "treinos_prefs"
@@ -424,5 +482,11 @@ class AppPreferences private constructor(
         private const val KEY_USE_DYNAMIC_COLOR = "use_dynamic_color"
         private const val KEY_GENERATION_STATS_V1 = "generation_stats_v1"
         private const val KEY_GENERATION_STARTED_AT = "generation_started_at"
+        // H3-9: backup automático local (SAF). Nunca importa automaticamente.
+        private const val KEY_AUTO_BACKUP_ENABLED = "auto_backup_enabled"
+        private const val KEY_AUTO_BACKUP_URI = "auto_backup_uri"
+        private const val KEY_AUTO_BACKUP_LAST_SUCCESS_AT = "auto_backup_last_success_at"
+        private const val KEY_AUTO_BACKUP_LAST_ERROR = "auto_backup_last_error"
+        private const val KEY_AUTO_BACKUP_LAST_ERROR_AT = "auto_backup_last_error_at"
     }
 }

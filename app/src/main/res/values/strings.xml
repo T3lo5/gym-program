@@ -1004,4 +1004,25 @@
     <string name="history_share">Compartilhar</string>
     <string name="history_share_title">Resumo do treino</string>
     <string name="history_share_chooser">Compartilhar treino</string>
+    <!-- H3-9: backup automático local -->
+    <string name="settings_auto_backup_title">Backup automático local</string>
+    <string name="settings_auto_backup_desc">Salva uma cópia local do JSON em uma pasta que você escolher, 1x por dia ao abrir o app. Nada sai do aparelho para nuvem.</string>
+    <string name="settings_auto_backup_toggle">Ativar backup automático</string>
+    <string name="settings_auto_backup_enable">Ativar backup automático</string>
+    <string name="settings_auto_backup_pick">Escolher pasta</string>
+    <string name="settings_auto_backup_run_now">Fazer backup agora</string>
+    <string name="settings_auto_backup_no_destination">Nenhuma pasta escolhida</string>
+    <string name="settings_auto_backup_last">Último backup: %1$s</string>
+    <string name="settings_auto_backup_last_ok">Último backup OK: %1$s</string>
+    <string name="settings_auto_backup_last_error">Último erro: %1$s</string>
+    <string name="settings_auto_backup_destination">Destino: %1$s</string>
+    <string name="msg_auto_backup_ok">Backup automático salvo.</string>
+    <string name="msg_auto_backup_error">Não foi possível salvar o backup automático.</string>
+    <string name="msg_auto_backup_permission_lost">A permissão da pasta de backup foi perdida. Escolha a pasta novamente.</string>
+    <string name="backup_auto_no_folder">Escolha uma pasta antes de ativar o backup automático.</string>
+    <string name="backup_auto_saved">Backup automático disparado.</string>
+    <string name="backup_auto_pick_first">Escolha uma pasta antes de ativar o backup automático.</string>
+    <string name="backup_auto_running">Backup automático em execução…</string>
+    <string name="backup_auto_permission_lost">A permissão da pasta de backup foi perdida. Escolha a pasta novamente.</string>
+    <string name="action_dismiss">Dispensar</string>
 </resources>

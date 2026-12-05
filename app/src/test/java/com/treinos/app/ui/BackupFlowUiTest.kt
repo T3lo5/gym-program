@@ -5,6 +5,7 @@ import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import com.treinos.app.data.backup.BackupApp
@@ -272,7 +273,10 @@ class BackupFlowUiTest {
         composeRule.onNodeWithText("Google Drive, OneDrive, Dropbox", substring = true)
             .performScrollTo()
             .assertExists()
-        composeRule.onNodeWithText("nuvem", substring = true).assertExists()
+        assertTrue(
+            composeRule.onAllNodesWithText("nuvem", substring = true)
+                .fetchSemanticsNodes().isNotEmpty(),
+        )
     }
 
     /**

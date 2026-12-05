@@ -999,4 +999,26 @@
     <string name="history_share">Share</string>
     <string name="history_share_title">Workout summary</string>
     <string name="history_share_chooser">Share workout</string>
+
+    <!-- H3-9: automatic local backup -->
+    <string name="settings_auto_backup_title">Automatic local backup</string>
+    <string name="settings_auto_backup_desc">Saves a local JSON copy to a folder you choose, once per day when you open the app. Nothing leaves the device to the cloud.</string>
+    <string name="settings_auto_backup_enable">Enable automatic backup</string>
+    <string name="settings_auto_backup_pick">Choose folder</string>
+    <string name="settings_auto_backup_run_now">Back up now</string>
+    <string name="settings_auto_backup_no_destination">No folder selected</string>
+    <string name="settings_auto_backup_last">Last backup: %1$s</string>
+    <string name="settings_auto_backup_last_ok">Last backup OK: %1$s</string>
+    <string name="settings_auto_backup_last_error">Last error: %1$s</string>
+    <string name="settings_auto_backup_destination">Destination: %1$s</string>
+    <string name="settings_auto_backup_toggle">Enable automatic backup (once per day)</string>
+    <string name="msg_auto_backup_ok">Automatic backup saved.</string>
+    <string name="msg_auto_backup_error">Could not save automatic backup.</string>
+    <string name="msg_auto_backup_permission_lost">Backup folder access was lost. Pick the folder again.</string>
+    <string name="backup_auto_no_folder">Choose a folder before enabling automatic backup.</string>
+    <string name="backup_auto_saved">Automatic backup started.</string>
+    <string name="backup_auto_pick_first">Choose a folder before enabling automatic backup.</string>
+    <string name="backup_auto_running">Automatic backup running…</string>
+    <string name="backup_auto_permission_lost">Backup folder access was lost. Pick the folder again.</string>
+    <string name="action_dismiss">Dismiss</string>
 </resources>

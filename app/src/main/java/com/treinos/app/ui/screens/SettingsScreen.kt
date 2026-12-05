@@ -135,6 +135,15 @@ fun SettingsScreen(
     onConfirmCsvImport: () -> Unit = {},
     onCancelCsvImport: () -> Unit = {},
     onClearCsvMessage: () -> Unit = {},
+    // H3-9: backup automático local (SAF + WorkManager).
+    autoBackupEnabled: Boolean = false,
+    autoBackupDestination: String? = null,
+    autoBackupLastStatus: String? = null,
+    autoBackupLastError: String? = null,
+    onAutoBackupEnabledChanged: (Boolean) -> Unit = {},
+    onChooseAutoBackupFolder: () -> Unit = {},
+    onRunAutoBackupNow: () -> Unit = {},
+    onClearAutoBackupError: () -> Unit = {},
     isUpdatingCatalog: Boolean = false,
     catalogMessage: String? = null,
     onUpdateCatalog: () -> Unit = {},
@@ -1068,6 +1077,71 @@ fun SettingsScreen(
 
                         backupMessage?.let {
                             StatusText(text = it, isSuccess = statusIsSuccess(it), announce = true)
+                        }
+
+                        // H3-9: backup automático local (SAF). Só agenda quando há
+                        // URI de destino válida e permissão persistida.
+                        Text(
+                            text = stringResource(R.string.settings_auto_backup_title),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            text = stringResource(R.string.settings_auto_backup_desc),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.settings_auto_backup_toggle),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            Switch(
+                                checked = autoBackupEnabled,
+                                onCheckedChange = onAutoBackupEnabledChanged,
+                            )
+                        }
+                        val destinationLabel = autoBackupDestination
+                            ?: stringResource(R.string.settings_auto_backup_no_destination)
+                        Text(
+                            text = stringResource(R.string.settings_auto_backup_destination, destinationLabel),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        OutlinedButton(
+                            onClick = onChooseAutoBackupFolder,
+                            modifier = Modifier.fillMaxWidth().minimumInteractiveComponentSize(),
+                        ) {
+                            Text(stringResource(R.string.settings_auto_backup_pick))
+                        }
+                        OutlinedButton(
+                            onClick = onRunAutoBackupNow,
+                            modifier = Modifier.fillMaxWidth().minimumInteractiveComponentSize(),
+                        ) {
+                            Text(stringResource(R.string.settings_auto_backup_run_now))
+                        }
+                        autoBackupLastStatus?.let { last ->
+                            StatusText(
+                                text = stringResource(R.string.settings_auto_backup_last_ok, last),
+                                isSuccess = autoBackupLastError == null,
+                                announce = false,
+                            )
+                        }
+                        autoBackupLastError?.let { err ->
+                            StatusText(
+                                text = err,
+                                isSuccess = false,
+                                announce = false,
+                            )
+                            TextButton(onClick = onClearAutoBackupError) {
+                                Text(stringResource(R.string.action_dismiss))
+                            }
                         }
                     }
                 }

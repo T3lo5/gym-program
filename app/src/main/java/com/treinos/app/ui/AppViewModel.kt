@@ -11,6 +11,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import androidx.glance.appwidget.updateAll
+import androidx.work.ExistingWorkPolicy
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
 import com.treinos.app.data.WorkoutRepository
 import com.treinos.app.data.GenerationOutcomeEvent
 import com.treinos.app.data.GenerationStats
@@ -935,6 +938,18 @@ class AppViewModel(
     private val _backupMessage = MutableStateFlow<String?>(null)
     val backupMessage: StateFlow<String?> = _backupMessage.asStateFlow()
 
+    // H3-9: backup automático local (SAF + WorkManager).
+    private val _autoBackupEnabled = MutableStateFlow(preferences.autoBackupEnabled)
+    val autoBackupEnabled: StateFlow<Boolean> = _autoBackupEnabled.asStateFlow()
+    private val _autoBackupUri = MutableStateFlow(preferences.autoBackupUri)
+    val autoBackupUri: StateFlow<String?> = _autoBackupUri.asStateFlow()
+    private val _autoBackupLastRunAt = MutableStateFlow(preferences.autoBackupLastRunAt)
+    val autoBackupLastRunAt: StateFlow<Long> = _autoBackupLastRunAt.asStateFlow()
+    private val _autoBackupLastError = MutableStateFlow(preferences.autoBackupLastError)
+    val autoBackupLastError: StateFlow<String?> = _autoBackupLastError.asStateFlow()
+    private val _autoBackupLastErrorAt = MutableStateFlow(preferences.autoBackupLastErrorAt)
+    val autoBackupLastErrorAt: StateFlow<Long> = _autoBackupLastErrorAt.asStateFlow()
+
     private val _bodyWeightKg = MutableStateFlow(preferences.bodyWeightKg)
     val bodyWeightKg: StateFlow<Double?> = _bodyWeightKg.asStateFlow()
 
@@ -1022,6 +1037,10 @@ class AppViewModel(
             inProgressSession.collect {
                 runCatching { TodayWidget.updateAll(context) }
             }
+        }
+        // H3-9: re-agenda backup automático se o usuário já habilitou.
+        runCatching {
+            com.treinos.app.data.backup.AutoBackupScheduler.sync(context, preferences)
         }
         viewModelScope.launch {
             activePlans.collect {
@@ -3227,8 +3246,70 @@ class AppViewModel(
         _backupMessage.value = null
     }
 
+    fun setAutoBackupEnabled(enabled: Boolean) {
+        val uri = preferences.autoBackupUri
+        if (enabled && uri.isNullOrBlank()) {
+            _backupMessage.value = context.getString(R.string.backup_auto_no_folder)
+            return
+        }
+        preferences.autoBackupEnabled = enabled
+        _autoBackupEnabled.value = enabled
+        if (enabled) {
+            com.treinos.app.data.backup.AutoBackupScheduler.sync(context, preferences)
+        } else {
+            com.treinos.app.data.backup.AutoBackupScheduler.sync(context, preferences)
+        }
+    }
+
+    fun setAutoBackupUri(uri: String) {
+        preferences.autoBackupUri = uri
+        _autoBackupUri.value = uri
+        if (!uri.isNullOrBlank() && preferences.autoBackupEnabled) {
+            com.treinos.app.data.backup.AutoBackupScheduler.sync(context, preferences)
+        }
+    }
+
+    fun disableAutoBackupForPermissionLoss() {
+        preferences.autoBackupEnabled = false
+        _autoBackupEnabled.value = false
+        com.treinos.app.data.backup.AutoBackupScheduler.sync(context, preferences)
+        _backupMessage.value = context.getString(R.string.backup_auto_permission_lost)
+    }
+
+    fun runAutoBackupNow(context: Context) {
+        val uri = preferences.autoBackupUri
+        if (uri.isNullOrBlank()) {
+            _backupMessage.value = this@AppViewModel.context.getString(R.string.backup_auto_no_folder)
+            return
+        }
+        com.treinos.app.data.backup.AutoBackupScheduler.runNow(context)
+        _backupMessage.value = this@AppViewModel.context.getString(R.string.backup_auto_saved)
+    }
+
+    fun recordAutoBackupResult(success: Boolean, message: String?) {
+        val stamp = System.currentTimeMillis()
+        if (success) {
+            preferences.recordAutoBackupSuccess(stamp)
+            preferences.autoBackupLastError = null
+            _autoBackupLastRunAt.value = stamp
+            _autoBackupLastError.value = null
+            _autoBackupLastErrorAt.value = 0L
+        } else {
+            val err = message ?: "unknown"
+            preferences.recordAutoBackupError(err, stamp)
+            _autoBackupLastError.value = err.take(200)
+            _autoBackupLastErrorAt.value = stamp
+        }
+    }
+
     fun clearBackupMessage() {
         _backupMessage.value = null
+    }
+
+    fun clearAutoBackupError() {
+        preferences.clearAutoBackupError()
+        _autoBackupLastError.value = null
+        _autoBackupLastErrorAt.value = 0L
     }
 
     fun setBackupMessage(message: String?) {
