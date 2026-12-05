@@ -222,7 +222,7 @@ class WorkoutScreenTest {
     fun descanso_zerado_entra_em_destaque_e_so_pular() {
         setContent(session = sessao(), restRemaining = 0, restTotal = 90)
 
-        composeRule.onNodeWithText("Descanso concluído. Bora para a próxima série.").assertIsDisplayed()
+        composeRule.onNodeWithText("Descanso encerrado. Bora para a próxima série.").assertIsDisplayed()
         composeRule.onNodeWithText("Pular").assertIsDisplayed()
         // Zerado não faz sentido estender nem pausar.
         composeRule.onNodeWithText("+15 s").assertIsDisplayed()
@@ -668,14 +668,13 @@ class WorkoutScreenTest {
         // só o segundo card expõe a opção de supersérie no menu ⋮.
         setContent(session = sessaoSuperset(), planExercises = planoSuperset(false, false))
 
-        // Rola até o segundo card e abre o menu do 2º ícone ⋮ (index 1).
+        // Rola até o segundo card e abre o menu do 2º ícone ⋮.
         composeRule
             .onNode(hasScrollAction())
             .performScrollToNode(hasText("Remada alta"))
-        // Dois ícones ⋮ existem: index 0 = primeiro card, index 1 = segundo card.
-        composeRule
-            .onAllNodes(hasContentDescription("Opções do exercício"))[1]
-            .performClick()
+        // Após rolar, o card visível é o segundo: pega o último ⋮ composto.
+        val opcoes = composeRule.onAllNodes(hasContentDescription("Opções do exercício"))
+        opcoes[opcoes.fetchSemanticsNodes().size - 1].performClick()
         composeRule.onNodeWithText("Vincular supersérie com o anterior").assertIsDisplayed()
         assertEquals(
             1,
@@ -697,9 +696,8 @@ class WorkoutScreenTest {
         composeRule
             .onNode(hasScrollAction())
             .performScrollToNode(hasText("Remada alta"))
-        composeRule
-            .onAllNodes(hasContentDescription("Opções do exercício"))[1]
-            .performClick()
+        val opcoes = composeRule.onAllNodes(hasContentDescription("Opções do exercício"))
+        opcoes[opcoes.fetchSemanticsNodes().size - 1].performClick()
         composeRule.onNodeWithText("Vincular supersérie com o anterior").performClick()
 
         assertEquals(200L to true, alternado)

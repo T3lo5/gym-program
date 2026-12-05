@@ -199,10 +199,15 @@
     <string name="workout_plate_per_side">Per side: %1$s kg</string>
     <string name="workout_plate_total">Total: %1$s kg</string>
     <string name="workout_plate_remainder">%1$s kg short of the exact load</string>
+    <string name="log_discard_title">Discard changes?</string>
+    <string name="log_discard_body">This entry\'s draft hasn\'t been saved yet.</string>
+    <string name="log_discard_confirm">Discard</string>
     <string name="workout_warmup_title">Warm-up</string>
     <string name="workout_warmup_step">%1$d%%: %2$s kg × %3$d</string>
+    <string name="workout_warmup_state">Warm-up marked as done</string>
+    <string name="workout_warmup_skip">Skip warm-up</string>
     <string name="workout_suggestion">Suggestion: %1$s — %2$s</string>
-    <string name="workout_rest_finished">Rest completed. On to the next set.</string>
+    <string name="workout_rest_finished">Rest finished. On to the next set.</string>
     <string name="workout_rest_paused">Rest paused: %1$s</string>
     <string name="workout_rest_running">Rest: %1$s</string>
     <string name="workout_rest_state_done">Rest completed</string>
@@ -946,6 +951,8 @@
     <string name="workout_current_exercise">Current exercise</string>
     <string name="workout_extra_set">+ set</string>
     <string name="workout_rest_restarted">Restart</string>
+    <string name="workout_rest_next_member">Up next: %1$s</string>
+    <string name="workout_superset_round_done">Superset round completed</string>
     <string name="workout_next_up">Next: %1$s</string>
     <string name="workout_pr_banner">New record: %1$s</string>
     <string name="workout_set_dialog_helper_target">Planned: %1$d sets. Target: %2$s. Fill in what you actually did.</string>

@@ -206,6 +206,8 @@ fun WorkoutScreen(
     var extraSetForId by rememberSaveable { mutableStateOf<Long?>(null) }
     var lastLoggedExerciseId by rememberSaveable { mutableStateOf<String?>(null) }
     var prBanner by remember { mutableStateOf<String?>(null) }
+    // H6-2: aquecimento pulado por exercício (local, não persiste).
+    var warmupSkippedIds by remember { mutableStateOf(setOf<String>()) }
 
     // Troca de exercício durante o treino em andamento (H3-41/H3-42).
     var showSwapConfirm by rememberSaveable { mutableStateOf(false) }
@@ -283,11 +285,13 @@ fun WorkoutScreen(
     }
 
     // H6-2: "A seguir: <nome>" do próximo membro do superset. Derivado do
-    // último exercício registrado — fora de grupo ou último membro → nada.
+    // último exercício registrado — fora de grupo não mostra nada; último membro
+    // mostra marcador de round concluído (H6-2 item 4.8).
     val nextSupersetName = remember(lastLoggedExerciseId, supersetMembership, sortedSessionExercises) {
         val membership = lastLoggedExerciseId?.let { supersetMembership[it] } ?: return@remember null
         val (_, memberIndex, group) = membership
-        val nextId = group.exerciseIds.getOrNull(memberIndex + 1) ?: return@remember null
+        val nextId = group.exerciseIds.getOrNull(memberIndex + 1)
+        if (nextId == null) return@remember "__ROUND_DONE__"
         val nextExercise = sortedSessionExercises.firstOrNull { it.exercise.exerciseId == nextId }
             ?: return@remember null
         nextExercise.exercise.exerciseName.ifBlank { null }
@@ -326,7 +330,7 @@ fun WorkoutScreen(
                             total = restTotal,
                             paused = restPaused,
                             a11y = a11y,
-                            nextUp = if (restRemaining != null && restRemaining <= 0) null else nextSupersetName,
+                            nextUp = nextSupersetName,
                             onSkip = onSkipRest,
                             onExtend = onExtendRest,
                             onRestart = onRestartRest,
@@ -581,6 +585,8 @@ fun WorkoutScreen(
                             extraSetForId = exercise.exercise.id
                             exerciseToLogId = exercise.exercise.id
                         },
+                        warmupSkipped = exercise.exercise.exerciseId in warmupSkippedIds,
+                        onSkipWarmup = { warmupSkippedIds = warmupSkippedIds + exercise.exercise.exerciseId },
                     )
                 }
 
@@ -603,11 +609,13 @@ fun WorkoutScreen(
         // H6-2: "+ série" abre vazio — só o alvo/carga do plano como cascata,
         // nunca a última série registrada, e sem avançar de exercício.
         val isExtraSet = extraSetForId == exercise.exercise.id
+        val warmupSkipped = exercise.exercise.exerciseId in warmupSkippedIds
         val last = if (isExtraSet) {
             null
         } else {
+            // H6-2: se aquecimento foi pulado, ignora séries de aquecimento no pré-preenchimento.
             exercise.sets
-                .filter { it.setType != SET_TYPE_WARMUP }
+                .filter { !(warmupSkipped && it.setType == SET_TYPE_WARMUP) }
                 .maxByOrNull { it.setNumber }
         }
         // H3-52: os templates do anúncio são resolvidos na composição — o
@@ -1196,10 +1204,19 @@ private fun RestBar(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onPrimaryContainer,
                 )
-                // H6-2: superset — diz para onde vai a próxima série.
+                // H6-2: superset — próximo membro (rodando ou encerrado).
                 nextUp?.takeIf { it.isNotBlank() }?.let { name ->
                     Text(
-                        text = stringResource(R.string.workout_next_up, name),
+                        text = stringResource(R.string.workout_rest_next_member, name),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    )
+                }
+            } else {
+                // H6-2: descanso encerrado mantém texto visível + próximo membro.
+                nextUp?.takeIf { it.isNotBlank() }?.let { name ->
+                    Text(
+                        text = stringResource(R.string.workout_rest_next_member, name),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onPrimaryContainer,
                     )
@@ -1284,6 +1301,8 @@ private fun ExerciseCard(
     // H6-2: exercício corrente destacado e ação compacta de série extra.
     isCurrent: Boolean = false,
     onAddExtraSet: () -> Unit = {},
+    warmupSkipped: Boolean = false,
+    onSkipWarmup: () -> Unit = {},
 ) {
     val name = displayExerciseName(exercise.exercise.exerciseId, exercise.exercise.exerciseName)
     // H3-27: progresso derivado das séries gravadas — editar/excluir série
@@ -1555,6 +1574,28 @@ private fun ExerciseCard(
                         .minimumInteractiveComponentSize(),
                 ) {
                     Text(stringResource(R.string.workout_extra_set))
+                }
+            }
+
+            // H6-2: estado "aquecimento" antes da 1ª série válida + opção pular.
+            // Local à tela (não persiste): pular apenas oculta o aviso.
+            if (exercise.sets.isEmpty() && !warmupSkipped) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(R.string.workout_warmup_state),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.secondary,
+                    )
+                    TextButton(
+                        onClick = onSkipWarmup,
+                        modifier = Modifier.minimumInteractiveComponentSize(),
+                    ) {
+                        Text(stringResource(R.string.workout_warmup_skip))
+                    }
                 }
             }
 

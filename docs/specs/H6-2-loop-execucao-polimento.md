@@ -6,7 +6,7 @@
 |---|---|
 | Item do roadmap | `H6-2` (Horizon 6 — Polimento UX/UI; ver [auditoria](../../auditoria-ux-ui-2026-11-18.md), P1) |
 | MoSCoW | `M` |
-| Versão alvo | `1.11.0` |
+| Versão alvo | `1.19.4` |
 | Spec aprovada em | `pendente de aprovação` (proposta de 2026-11-18) |
 | Implementação | `concluída em 2026-11-29` (validação por `./scripts/verify.sh`) |
 | Depende de | H6-1 (aquecimento ≠ série de trabalho) |

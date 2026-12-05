@@ -204,8 +204,10 @@
     <string name="workout_plate_remainder">Faltam %1$s kg para a carga exata</string>
     <string name="workout_warmup_title">Aquecimento</string>
     <string name="workout_warmup_step">%1$d%%: %2$s kg × %3$d</string>
+    <string name="workout_warmup_state">Aquecimento marcado como feito</string>
+    <string name="workout_warmup_skip">Pular aquecimento</string>
     <string name="workout_suggestion">Sugestão: %1$s — %2$s</string>
-    <string name="workout_rest_finished">Descanso concluído. Bora para a próxima série.</string>
+    <string name="workout_rest_finished">Descanso encerrado. Bora para a próxima série.</string>
     <string name="workout_rest_paused">Descanso pausado: %1$s</string>
     <string name="workout_rest_running">Descanso: %1$s</string>
     <string name="workout_rest_state_done">Descanso concluído</string>
@@ -470,6 +472,9 @@
     <string name="log_notes_placeholder">Ex.: 8 x 100 m</string>
     <string name="log_btn_saving">Salvando…</string>
     <string name="log_delete_record">Excluir este registro</string>
+    <string name="log_discard_title">Descartar alterações?</string>
+    <string name="log_discard_body">O rascunho deste registro ainda não foi salvo.</string>
+    <string name="log_discard_confirm">Descartar</string>
     <string name="log_activity_delete_body">O registro avulso sai do histórico e do próximo backup. Não dá para desfazer.</string>
     <string name="log_info">O registro fica salvo apenas neste aparelho. Ele aparece no histórico com duração, distância e pace, mas sem séries.</string>
 
@@ -951,6 +956,8 @@
     <string name="workout_current_exercise">Exercício atual</string>
     <string name="workout_extra_set">+ série</string>
     <string name="workout_rest_restarted">Reiniciar</string>
+    <string name="workout_rest_next_member">A seguir: %1$s</string>
+    <string name="workout_superset_round_done">Round do superset concluído</string>
     <string name="workout_next_up">A seguir: %1$s</string>
     <string name="workout_pr_banner">Novo recorde: %1$s</string>
     <string name="workout_set_dialog_helper_target">Planejado: %1$d séries. Alvo: %2$s. Preencha o que você fez.</string>
