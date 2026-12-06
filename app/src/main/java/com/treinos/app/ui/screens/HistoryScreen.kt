@@ -23,6 +23,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Edit
@@ -39,6 +40,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -162,6 +164,7 @@ fun HistoryScreen(
     var month by rememberSaveable { mutableStateOf(requestedMonth ?: YearMonth.from(today)) }
     var modalityFilter by rememberSaveable { mutableStateOf<String?>(null) }
     var selectedDate by rememberSaveable { mutableStateOf<LocalDate?>(null) }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
 
     LaunchedEffect(requestedMonth) {
         if (requestedMonth != null) {
@@ -186,7 +189,11 @@ fun HistoryScreen(
     val weekEnd = weekStart.plusDays(6)
     val completedDates = sessionDates(monthSessions.filter { it.session.status == STATUS_COMPLETED })
     val inProgressDates = sessionDates(monthSessions.filter { it.session.status == STATUS_IN_PROGRESS })
-    val visible = selectedDate?.let { day -> monthSessions.filter { sessionDay(it) == day } } ?: monthSessions
+    val query = searchQuery.trim()
+    val queryFiltered = if (query.isEmpty()) monthSessions else monthSessions.filter { session ->
+        sessionMatchesQuery(session, query)
+    }
+    val visible = selectedDate?.let { day -> queryFiltered.filter { sessionDay(it) == day } } ?: queryFiltered
 
     Scaffold(
         topBar = { ScreenTopBar(title = stringResource(R.string.screen_history), onBack = onBack, showBack = false) },
@@ -232,6 +239,27 @@ fun HistoryScreen(
                             inProgressDates = inProgressDates,
                             onSelectDay = { date ->
                                 selectedDate = if (selectedDate == date) null else date
+                            },
+                        )
+                    }
+
+                    item {
+                        OutlinedTextField(
+                            value = searchQuery,
+                            onValueChange = { searchQuery = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            label = { Text(stringResource(R.string.history_search_label)) },
+                            placeholder = { Text(stringResource(R.string.history_search_placeholder)) },
+                            trailingIcon = {
+                                if (searchQuery.isNotEmpty()) {
+                                    IconButton(onClick = { searchQuery = "" }) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.Close,
+                                            contentDescription = stringResource(R.string.history_search_clear),
+                                        )
+                                    }
+                                }
                             },
                         )
                     }
@@ -298,20 +326,40 @@ fun HistoryScreen(
                         }
                     }
 
-                    if (visible.isEmpty()) {
+                    if (visible.isNotEmpty() && (searchQuery.isNotBlank() || selectedDate != null || modalityFilter != null)) {
                         item {
                             Text(
-                                text = if (monthSessions.isEmpty()) {
-                                    stringResource(
-                                        R.string.history_no_train_month,
-                                        formatMonthYear(month.year, month.monthValue),
-                                    )
-                                } else {
-                                    stringResource(R.string.history_no_record_day)
-                                },
-                                style = MaterialTheme.typography.bodyMedium,
+                                text = stringResource(R.string.history_filter_count, visible.size),
+                                style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
+                        }
+                    }
+                    if (visible.isEmpty()) {
+                        item {
+                            Column(verticalArrangement = Arrangement.spacedBy(TreinosSpacing.spaceXs)) {
+                                Text(
+                                    text = when {
+                                        monthSessions.isEmpty() -> stringResource(
+                                            R.string.history_no_train_month,
+                                            formatMonthYear(month.year, month.monthValue),
+                                        )
+                                        searchQuery.isNotBlank() -> stringResource(R.string.history_search_empty)
+                                        else -> stringResource(R.string.history_no_record_day)
+                                    },
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                if (searchQuery.isNotBlank() || selectedDate != null || modalityFilter != null) {
+                                    TextButton(onClick = {
+                                        searchQuery = ""
+                                        selectedDate = null
+                                        modalityFilter = null
+                                    }) {
+                                        Text(stringResource(R.string.history_search_clear))
+                                    }
+                                }
+                            }
                         }
                     }
 
@@ -1402,6 +1450,17 @@ private fun SessionSetsEditSheet(
     }
 }
 
+
+private fun sessionMatchesQuery(session: SessionWithExercises, query: String): Boolean {
+    val q = query.trim().lowercase()
+    if (q.isEmpty()) return true
+    if (session.session.modality.lowercase().contains(q)) return true
+    if (session.session.notes?.lowercase()?.contains(q) == true) return true
+    return session.exercises.any { ex ->
+        ex.exercise.exerciseName.lowercase().contains(q) ||
+            ex.exercise.exerciseId.lowercase().contains(q)
+    }
+}
 /** H3-54: linha "Série N • reps • carga • RPE", reusada pelo card e pela folha. */
 @Composable
 private fun historySetLabel(set: SetLogEntity): String = buildString {

@@ -1004,6 +1004,15 @@
     <string name="history_share">Compartilhar</string>
     <string name="history_share_title">Resumo do treino</string>
     <string name="history_share_chooser">Compartilhar treino</string>
+    <string name="history_search_label">Buscar no histórico</string>
+    <string name="history_search_placeholder">Exercício, modalidade ou observação</string>
+    <string name="history_search_empty">Nenhuma sessão encontrada para essa busca.</string>
+    <string name="history_search_clear">Limpar busca</string>
+    <string name="history_filter_count">%1$d treino(s) encontrado(s)</string>
+    <string name="history_filter_day">Dia: %1$s</string>
+    <string name="history_filter_name">Filtrar por exercício</string>
+    <string name="history_filter_name_clear">Limpar filtro</string>
+    <string name="history_filter_empty">Nenhum treino encontrado para este filtro.</string>
     <!-- H3-9: backup automático local -->
     <string name="settings_auto_backup_title">Backup automático local</string>
     <string name="settings_auto_backup_desc">Salva uma cópia local do JSON em uma pasta que você escolher, 1x por dia ao abrir o app. Nada sai do aparelho para nuvem.</string>
