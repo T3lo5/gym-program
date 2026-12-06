@@ -131,11 +131,17 @@
     <string name="home_pending_msg_sem_plano">O job terminou, mas não trouxe plano.</string>
 
     <!-- H3-53: resumo pós-treino na Home -->
-    <string name="home_summary_title">Treino concluído</string>
+    <string name="home_summary_kicker">Boa!</string>
+    <string name="home_summary_title">Treino na conta</string>
     <string name="home_summary_sets_of">%1$d de %2$d séries</string>
     <string name="home_summary_volume">Volume: %1$s</string>
+    <string name="home_summary_volume_value">%1$s</string>
     <string name="home_summary_duration">Duração: %1$s</string>
     <string name="home_summary_duration_under_minute">menos de 1 min</string>
+    <string name="home_summary_metric_duration">Tempo</string>
+    <string name="home_summary_metric_sets">Séries</string>
+    <string name="home_summary_metric_volume">Volume</string>
+    <string name="home_summary_close">Fechar</string>
     <plurals name="home_summary_exercises">
         <item quantity="one">%1$d de %2$d exercício</item>
         <item quantity="many">%1$d de %2$d exercícios</item>

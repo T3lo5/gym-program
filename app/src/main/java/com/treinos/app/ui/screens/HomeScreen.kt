@@ -725,36 +725,28 @@ private fun TodayHeroCard(today: TodaySession, onStartDay: (Long) -> Unit) {
 }
 
 /**
- * H3-53: card de conclusão do treino, no topo da Home. Segue o padrão visual
- * do card-herói da H3-28 e é dispensável com "Fechar" — o resumo é efêmero e
- * não volta depois de fechado ou de o processo morrer.
+ * H3-53: card de conclusão do treino, no topo da Home. Comemorativo:
+ * destaca o feito (séries/volume/tempo) e fecha com "Fechar". Efêmero.
  */
 @Composable
 private fun PostWorkoutSummaryCard(
     summary: WorkoutSummary,
     onClose: () -> Unit,
 ) {
-    val setsText = when (val planned = summary.setsPlanned) {
-        null -> pluralStringResource(R.plurals.home_sets_count, summary.setsDone, summary.setsDone)
+    val setsValue = when (val planned = summary.setsPlanned) {
+        null -> summary.setsDone.toString()
         else -> stringResource(R.string.home_summary_sets_of, summary.setsDone, planned)
     }
-    val exercisesText = pluralStringResource(
-        R.plurals.home_summary_exercises,
-        summary.exercisesDone,
-        summary.exercisesDone,
-        summary.exercisesTotal,
-    )
-    val volumeText = stringResource(
-        R.string.home_summary_volume,
-        formatVolumeKg(summary.volumeKg),
-    )
-    // Regra da spec: abaixo de 60 s a duração vira "menos de 1 min".
     val durationValue = if (summary.durationSeconds < 60) {
         stringResource(R.string.home_summary_duration_under_minute)
     } else {
         formatDuration(summary.durationSeconds)
     }
-    val durationText = stringResource(R.string.home_summary_duration, durationValue)
+    val volumeValue = if (summary.volumeKg > 0.0) {
+        formatVolumeKg(summary.volumeKg)
+    } else {
+        "—"
+    }
     Card(
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.primaryContainer,
@@ -762,42 +754,108 @@ private fun PostWorkoutSummaryCard(
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
-            modifier = Modifier.padding(TreinosSpacing.spaceM),
-            verticalArrangement = Arrangement.spacedBy(TreinosSpacing.spaceXs),
+            modifier = Modifier.padding(TreinosSpacing.spaceL),
+            verticalArrangement = Arrangement.spacedBy(TreinosSpacing.spaceM),
         ) {
-            Text(
-                text = stringResource(R.string.home_summary_title),
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.semantics { heading() },
-            )
-            Text(
-                text = setsText,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onPrimaryContainer,
-            )
-            Text(
-                text = exercisesText,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onPrimaryContainer,
-            )
-            Text(
-                text = volumeText,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onPrimaryContainer,
-            )
-            Text(
-                text = durationText,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onPrimaryContainer,
-            )
-            TextButton(
-                onClick = onClose,
-                modifier = Modifier.fillMaxWidth().minimumInteractiveComponentSize(),
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(TreinosSpacing.spaceS),
             ) {
-                Text(stringResource(R.string.common_close))
+                Icon(
+                    imageVector = Icons.Default.Check,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier
+                        .size(36.dp)
+                        .background(
+                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+                            shape = MaterialTheme.shapes.small,
+                        )
+                        .padding(7.dp),
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = stringResource(R.string.home_summary_kicker),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        text = stringResource(R.string.home_summary_title),
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.semantics { heading() },
+                    )
+                }
+            }
+            Text(
+                text = pluralStringResource(
+                    R.plurals.home_summary_exercises,
+                    summary.exercisesDone,
+                    summary.exercisesDone,
+                    summary.exercisesTotal,
+                ),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(TreinosSpacing.spaceS),
+            ) {
+                SummaryMetric(
+                    value = durationValue,
+                    label = stringResource(R.string.home_summary_metric_duration),
+                    modifier = Modifier.weight(1f),
+                )
+                SummaryMetric(
+                    value = setsValue,
+                    label = stringResource(R.string.home_summary_metric_sets),
+                    modifier = Modifier.weight(1f),
+                )
+                SummaryMetric(
+                    value = volumeValue,
+                    label = stringResource(R.string.home_summary_metric_volume),
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+            ) {
+                Button(onClick = onClose) {
+                    Text(stringResource(R.string.home_summary_close))
+                }
             }
         }
+    }
+}
+
+@Composable
+private fun SummaryMetric(
+    value: String,
+    label: String,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .background(
+                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.55f),
+                shape = MaterialTheme.shapes.medium,
+            )
+            .padding(TreinosSpacing.spaceS),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Text(
+            text = value,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onPrimaryContainer,
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onPrimaryContainer,
+        )
     }
 }
 
