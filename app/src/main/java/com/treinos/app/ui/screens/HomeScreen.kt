@@ -269,9 +269,20 @@ fun HomeScreen(
                 item { TodayHeroCard(todaySession, onStartDay) }
             }
 
-            // H4-13: card de consistência depois do herói — só aparece com pelo
-            // menos um treino concluído (regra 12); sem histórico, a Home fica
-            // como está.
+            // Último treino concluído — ação secundária dominante, logo após "Hoje".
+            val lastCompleted = sessions
+                .filter { it.session.status == "completed" }
+                .maxByOrNull { it.session.endedAt ?: it.session.startedAt }
+            if (lastCompleted != null) {
+                item {
+                    LastWorkoutCard(
+                        session = lastCompleted,
+                        onOpenHistory = onHistory,
+                    )
+                }
+            }
+
+            // Métricas secundárias: streak/peso ficam abaixo da ação principal.
             if (streak.bestDays > 0) {
                 item {
                     TopMetricsCard(
@@ -740,7 +751,7 @@ private fun PostWorkoutSummaryCard(
     val durationValue = if (summary.durationSeconds < 60) {
         stringResource(R.string.home_summary_duration_under_minute)
     } else {
-        formatDuration(summary.durationSeconds)
+        formatDuration(summary.durationSeconds.toLong())
     }
     val volumeValue = if (summary.volumeKg > 0.0) {
         formatVolumeKg(summary.volumeKg)
@@ -932,6 +943,74 @@ private fun HomeQuickAction(
  * H4-8: atalho "Peso e medidas" na Home — abre a tela de medidas; com peso
  * registrado, o card já mostra o último valor.
  */
+@Composable
+private fun LastWorkoutCard(
+    session: SessionWithExercises,
+    onOpenHistory: () -> Unit,
+) {
+    val endedAt = session.session.endedAt ?: session.session.startedAt
+    val date = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault())
+        .format(java.util.Date(endedAt))
+    val minutes = (endedAt - session.session.startedAt).coerceAtLeast(0L) / 60_000L
+    val duration = if (minutes <= 0L) stringResource(R.string.home_summary_duration_under_minute)
+        else formatDuration(minutes * 60L)
+    val completedSets = session.exercises.flatMap { it.sets }.filter { it.isCompleted }
+    val volume = completedSets.sumOf { (it.weightKg ?: 0.0) * (it.reps ?: 0) }
+    val volumeLabel = if (volume > 0.0) formatKg(volume) else "—"
+    val setsDone = completedSets.size
+    val dayLabel = session.session.dayName.ifBlank { stringResource(R.string.home_last_workout_fallback) }
+
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onOpenHistory),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(TreinosSpacing.spaceM),
+            verticalArrangement = Arrangement.spacedBy(TreinosSpacing.spaceS),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.home_last_workout_title),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        text = dayLabel,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        text = date,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Text(
+                    text = stringResource(R.string.home_last_workout_action),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(TreinosSpacing.spaceS)) {
+                SummaryMetric(label = stringResource(R.string.home_summary_metric_duration), value = duration, modifier = Modifier.weight(1f))
+                SummaryMetric(label = stringResource(R.string.home_summary_metric_sets), value = setsDone.toString(), modifier = Modifier.weight(1f))
+                SummaryMetric(label = stringResource(R.string.home_summary_metric_volume), value = volumeLabel, modifier = Modifier.weight(1f))
+            }
+        }
+    }
+}
+
 @Composable
 private fun MeasurementsShortcutCard(
     latestWeightKg: Double?,

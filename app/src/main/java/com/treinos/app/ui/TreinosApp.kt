@@ -886,9 +886,10 @@ fun TreinosApp(viewModel: AppViewModel) {
     // o detalhe antes, então as duas folhas nunca ficam empilhadas.
     val exerciseHistoryId by viewModel.exerciseHistoryId.collectAsStateWithLifecycle()
     val exerciseHistory by viewModel.exerciseHistory.collectAsStateWithLifecycle()
-    if (exerciseHistoryId != null) {
+    val selectedHistory = exerciseHistory
+    if (exerciseHistoryId != null && selectedHistory != null) {
         ExerciseHistorySheet(
-            history = exerciseHistory,
+            history = selectedHistory,
             onDismiss = { viewModel.closeExerciseHistory() },
         )
     }
