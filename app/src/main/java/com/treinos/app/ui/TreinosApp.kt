@@ -161,6 +161,7 @@ fun TreinosApp(viewModel: AppViewModel) {
     val applicableProgressions by viewModel.applicableProgressions.collectAsStateWithLifecycle()
     val planTargetWeights by viewModel.planTargetWeights.collectAsStateWithLifecycle()
     val personalRecords by viewModel.personalRecords.collectAsStateWithLifecycle()
+    val lastPerformances by viewModel.lastPerformances.collectAsStateWithLifecycle()
     // H6-8: estado de gamificação (nível, XP, badges).
     val gamificationState by viewModel.gamificationState.collectAsStateWithLifecycle()
     // H4-6: plano do dia da sessão em andamento para os rótulos de superset.
@@ -593,6 +594,7 @@ fun TreinosApp(viewModel: AppViewModel) {
                     planTargetWeights = planTargetWeights,
                     onApplyProgression = viewModel::applyProgression,
                     personalRecords = personalRecords,
+                    lastPerformances = lastPerformances,
                     onOpenExerciseDetail = { viewModel.openExerciseDetail(it) },
                     onUpdateSet = viewModel::updateSet,
                     onDeleteSet = viewModel::deleteSet,

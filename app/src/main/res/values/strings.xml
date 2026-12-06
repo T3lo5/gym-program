@@ -163,6 +163,10 @@
     <string name="workout_progress">%1$d de %2$d séries concluídas</string>
     <string name="workout_footer">Cada série é gravada no aparelho assim que você confirma. Nada sai daqui até você sincronizar.</string>
     <string name="workout_no_sets">Nenhuma série registrada ainda.</string>
+    <string name="workout_last_performance">Última vez: %1$s</string>
+    <string name="workout_last_performance_reps">%1$d reps</string>
+    <string name="workout_last_performance_weight">%1$s kg</string>
+    <string name="workout_last_performance_weight_reps">%1$s kg × %2$d</string>
     <string name="workout_planned_sets">%1$d séries planejadas • descanso de %2$ds</string>
     <string name="workout_set">Série %1$d</string>
     <string name="workout_set_recorded">registrada</string>

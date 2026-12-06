@@ -88,7 +88,9 @@ import com.treinos.app.ui.workoutexecution.restAfterSet
 import com.treinos.app.ui.progression.ProgressionContext
 import com.treinos.app.ui.progression.ProgressionAction
 import com.treinos.app.ui.progression.ProgressionSuggestion
+import com.treinos.app.ui.progression.LastPerformance
 import com.treinos.app.ui.progression.PersonalRecord
+import com.treinos.app.ui.progression.lastPerformanceFor
 import com.treinos.app.ui.progression.personalRecord
 import com.treinos.app.ui.progression.REVIEW_POSTPONE_WEEKS
 import com.treinos.app.ui.progression.completedSessionsSincePlan
@@ -753,6 +755,20 @@ class AppViewModel(
             }
         }
         ids.mapNotNull { id -> personalRecord(list, id)?.let { id to it } }.toMap()
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
+    /**
+     * Última performance por exercício (sessão completada anterior).
+     * Alimenta o "Última vez" no card durante o treino (inspiração GymMane).
+     */
+    val lastPerformances: StateFlow<Map<String, LastPerformance>> = sessions.map { list ->
+        val ids = linkedSetOf<String>()
+        list.forEach { session ->
+            session.exercises.forEach { exercise ->
+                ids.add(exercise.exercise.exerciseId)
+            }
+        }
+        ids.mapNotNull { id -> lastPerformanceFor(list, id)?.let { id to it } }.toMap()
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
     /**

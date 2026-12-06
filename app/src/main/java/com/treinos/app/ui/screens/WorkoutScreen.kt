@@ -113,6 +113,7 @@ import com.treinos.app.ui.hapticFeedbackForEvent
 import com.treinos.app.ui.isPlateLoadedEquipment
 import com.treinos.app.ui.muscleLabel
 import com.treinos.app.ui.progression.PersonalRecord
+import com.treinos.app.ui.progression.LastPerformance
 import com.treinos.app.ui.progression.ProgressionAction
 import com.treinos.app.ui.progression.ProgressionSuggestion
 import com.treinos.app.ui.progression.RecordSet
@@ -147,6 +148,7 @@ fun WorkoutScreen(
     exerciseMedia: Map<String, ExerciseMedia> = emptyMap(),
     progressionSuggestions: Map<String, ProgressionSuggestion> = emptyMap(),
     personalRecords: Map<String, PersonalRecord> = emptyMap(),
+    lastPerformances: Map<String, LastPerformance> = emptyMap(),
     onOpenExerciseDetail: (String) -> Unit = {},
     onUpdateSet: (SetLogEntity, SetInput) -> Unit = { _, _ -> },
     onDeleteSet: (SetLogEntity) -> Unit = {},
@@ -545,6 +547,7 @@ fun WorkoutScreen(
                             }
                         },
                         showPrSeal = exercise.exercise.exerciseId in prSessionExercises,
+                        lastPerformance = lastPerformances[exercise.exercise.exerciseId],
                         onOpenDetail = { onOpenExerciseDetail(exercise.exercise.exerciseId) },
                         onEditSet = { set -> editSetId = set.id },
                         onNextExercise = {
@@ -1280,7 +1283,8 @@ private fun ExerciseCard(
     onRepeatLastSet: (Int?, Double?, Double?) -> Unit,
     repeatHaptic: (Int?, Double?, Double?) -> HapticEvent = { _, _, _ -> HapticEvent.RepeatLastSet },
     showPrSeal: Boolean = false,
-    onOpenDetail: () -> Unit,
+    lastPerformance: LastPerformance? = null,
+    onOpenDetail: () -> Unit = {},
     onEditSet: (SetLogEntity) -> Unit,
     onNextExercise: () -> Unit,
     onSwapExercise: (() -> Unit)? = null,
@@ -1457,6 +1461,26 @@ private fun ExerciseCard(
                             }
                         }
                     }
+                }
+
+                lastPerformance?.let { lp ->
+                    val resumo = lp.sets.joinToString(", ") { s ->
+                        val w = s.weightKg?.let {
+                            if (it % 1.0 == 0.0) "${it.toInt()}kg" else "${it}kg"
+                        }
+                        val r = s.reps?.let { "${it}" }
+                        when {
+                            w != null && r != null -> "${w}×${r}"
+                            w != null -> w
+                            r != null -> "${r} reps"
+                            else -> "-"
+                        }
+                    }
+                    Text(
+                        text = stringResource(R.string.workout_last_performance, resumo),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
 
                 val sets = exercise.sets.sortedBy { it.setNumber }
