@@ -1015,6 +1015,8 @@
     <string name="settings_auto_backup_last">Último backup: %1$s</string>
     <string name="settings_auto_backup_last_ok">Último backup OK: %1$s</string>
     <string name="settings_auto_backup_last_error">Último erro: %1$s</string>
+    <string name="settings_auto_backup_last_run">Último backup: %1$s</string>
+    <string name="settings_auto_backup_never">Nenhum backup automático executado ainda.</string>
     <string name="settings_auto_backup_destination">Destino: %1$s</string>
     <string name="msg_auto_backup_ok">Backup automático salvo.</string>
     <string name="msg_auto_backup_error">Não foi possível salvar o backup automático.</string>
@@ -1033,6 +1035,8 @@
     <string name="settings_reminder_time">Horário: %1$s</string>
     <string name="settings_reminder_time_label">Ajustar horário</string>
     <string name="settings_reminder_permission_hint">A permissão de notificações está desativada. Ative para receber o lembrete.</string>
+    <string name="settings_reminder_last_sent">Último lembrete enviado: %1$s</string>
+    <string name="settings_reminder_not_sent">Nenhum lembrete enviado ainda.</string>
     <string name="notification_workout_reminder_channel">Lembretes de treino</string>
     <string name="notification_workout_reminder_channel_desc">Aviso diário quando há treino planejado</string>
     <string name="notification_workout_reminder_title">Hora do treino</string>

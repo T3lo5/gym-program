@@ -144,6 +144,7 @@ fun TreinosApp(viewModel: AppViewModel) {
     val workoutReminderEnabled by viewModel.workoutReminderEnabled.collectAsStateWithLifecycle()
     val workoutReminderHour by viewModel.workoutReminderHour.collectAsStateWithLifecycle()
     val workoutReminderMinute by viewModel.workoutReminderMinute.collectAsStateWithLifecycle()
+    val reminderLastNotifiedDate by viewModel.workoutReminderLastNotifiedDate.collectAsStateWithLifecycle()
     // H4-7: exportar CSV e importar de Strong/Hevy.
     val csvImportState by viewModel.csvImportState.collectAsStateWithLifecycle()
     val csvMessage by viewModel.csvMessage.collectAsStateWithLifecycle()
@@ -745,8 +746,8 @@ fun TreinosApp(viewModel: AppViewModel) {
                     onClearBackupMessage = { viewModel.clearBackupMessage() },
                     // H3-9: backup automático local (SAF + WorkManager).
                     autoBackupEnabled = autoBackupEnabled,
-                    autoBackupDestination = autoBackupUri,
-                    autoBackupLastStatus = autoBackupLastRunAt?.let { java.time.Instant.ofEpochMilli(it).toString() },
+                    autoBackupDestination = autoBackupDestinationName,
+                    autoBackupLastStatus = autoBackupLastStatus,
                     autoBackupLastError = autoBackupLastError,
                     onAutoBackupEnabledChanged = viewModel::setAutoBackupEnabled,
                     onChooseAutoBackupFolder = {
@@ -825,6 +826,7 @@ fun TreinosApp(viewModel: AppViewModel) {
                     workoutReminderEnabled = workoutReminderEnabled,
                     workoutReminderHour = workoutReminderHour,
                     workoutReminderMinute = workoutReminderMinute,
+                    workoutReminderLastNotifiedDate = reminderLastNotifiedDate,
                     workoutReminderPermissionGranted = NotificationManagerCompat.from(context).areNotificationsEnabled(),
                     onWorkoutReminderChanged = { enabled, hour, minute ->
                         val notificationsGrantedNow = NotificationManagerCompat.from(context).areNotificationsEnabled()

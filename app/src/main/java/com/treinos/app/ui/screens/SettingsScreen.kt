@@ -193,6 +193,7 @@ fun SettingsScreen(
     workoutReminderEnabled: Boolean = false,
     workoutReminderHour: Int = 18,
     workoutReminderMinute: Int = 0,
+    workoutReminderLastNotifiedDate: String? = null,
     workoutReminderPermissionGranted: Boolean = true,
     onWorkoutReminderChanged: (Boolean, Int, Int) -> Unit = { _, _, _ -> },
     onRequestNotificationPermission: () -> Unit = {},
@@ -1214,6 +1215,17 @@ fun SettingsScreen(
                                 Text(String.format("%02d:%02d", reminderHour, reminderMinute))
                             }
                         }
+                        val today = java.time.LocalDate.now().toString()
+                        val reminderStatus = when (workoutReminderLastNotifiedDate) {
+                            today -> "Último disparo: hoje"
+                            null, "" -> "Último disparo: nenhum ainda"
+                            else -> "Último disparo: $workoutReminderLastNotifiedDate"
+                        }
+                        Text(
+                            text = reminderStatus,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                         if (!workoutReminderPermissionGranted && reminderEnabledLocal) {
                             StatusText(
                                 text = stringResource(R.string.settings_reminder_permission_hint),

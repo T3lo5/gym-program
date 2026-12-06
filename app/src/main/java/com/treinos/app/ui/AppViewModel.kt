@@ -958,6 +958,10 @@ class AppViewModel(
     val workoutReminderHour: StateFlow<Int> = _workoutReminderHour.asStateFlow()
     private val _workoutReminderMinute = MutableStateFlow(preferences.workoutReminderMinute)
     val workoutReminderMinute: StateFlow<Int> = _workoutReminderMinute.asStateFlow()
+    private val _workoutReminderLastNotifiedDate = MutableStateFlow(preferences.reminderLastNotifiedDate)
+    val workoutReminderLastNotifiedDate: StateFlow<String?> = _workoutReminderLastNotifiedDate.asStateFlow()
+    private val _reminderLastNotifiedDate = MutableStateFlow(preferences.reminderLastNotifiedDate)
+    val reminderLastNotifiedDate: StateFlow<String?> = _reminderLastNotifiedDate.asStateFlow()
 
     private val _bodyWeightKg = MutableStateFlow(preferences.bodyWeightKg)
     val bodyWeightKg: StateFlow<Double?> = _bodyWeightKg.asStateFlow()
