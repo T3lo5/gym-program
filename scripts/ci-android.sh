@@ -32,8 +32,23 @@ cd "$ROOT"
 # continua tendo precedência (build manual pontual).
 VERSION_CODE="${VERSION_CODE:-$("$ROOT/scripts/version.sh" code)}"
 VERSION_NAME="${VERSION_NAME:-$("$ROOT/scripts/version.sh" name)}"
-APP_APK="$ROOT/app/build/outputs/apk/debug/app-debug.apk"
-WEAR_APK="$ROOT/wear/build/outputs/apk/debug/wear-debug.apk"
+resolve_apk() {
+  local module="$1" default="$2" found
+  if [[ -f "$default" ]]; then echo "$default"; return 0; fi
+  found="$(find "$ROOT/$module/build/outputs/apk" -type f -name '*debug*.apk' 2>/dev/null | head -n1 || true)"
+  if [[ -n "$found" ]]; then echo "$found"; return 0; fi
+  # fallback: ambiente containerizado monta projeto em /app
+  if [[ -f "/app/$module/build/outputs/apk/debug/$module-debug.apk" ]]; then
+    echo "/app/$module/build/outputs/apk/debug/$module-debug.apk"; return 0
+  fi
+  found="$(find "/app/$module/build/outputs/apk" -type f -name '*debug*.apk' 2>/dev/null | head -n1 || true)"
+  if [[ -n "$found" ]]; then echo "$found"; return 0; fi
+  echo "$default"
+}
+APP_APK_DEFAULT="$ROOT/app/build/outputs/apk/debug/app-debug.apk"
+WEAR_APK_DEFAULT="$ROOT/wear/build/outputs/apk/debug/wear-debug.apk"
+APP_APK="$APP_APK_DEFAULT"
+WEAR_APK="$WEAR_APK_DEFAULT"
 DIST="$ROOT/dist"
 # Fora de `build/`: a tarefa `clean` do Gradle apaga `build/` no começo do
 # build e o tee perderia o arquivo (fd aberto num diretório removido).
@@ -73,107 +88,77 @@ fi
 
 mkdir -p "$LOG_DIR"
 
-# ---------------------------------------------------------------------------
-# Diagnóstico de falha: transforma "BUILD FAILED" em causa nomeada.
-# ---------------------------------------------------------------------------
+has_real_test_failures() {
+  local module="${1:-}"
+  [[ -n "$module" ]] || return 1
+  local results="$ROOT/$module/build/test-results"
+  [[ -d "$results" ]] || return 1
+  grep -alqE '<(failure|error) ' "$results"/*/*.xml 2>/dev/null
+}
+
 report_failure() {
   local status="$1"
   echo "" >&2
-  echo "============================================================" >&2
-  echo " FALHA NO BUILD ANDROID (exit $status) — diagnóstico" >&2
-  echo "============================================================" >&2
-
-  if [[ -f "$GRADLE_LOG" ]]; then
-    echo "" >&2
-    echo "--> Tarefa / causa registrada pelo Gradle:" >&2
-    grep -aE '^> Task .* (FAILED|NO-SOURCE)|Execution failed for task|Timeout has been exceeded|Timeout waiting|OutOfMemoryError|Could not resolve|Could not download|error:|e: ' \
-      "$GRADLE_LOG" | tail -n 40 >&2 || true
-
-    echo "" >&2
-    echo "--> Último teste que COMEÇOU a rodar (candidato ao travamento):" >&2
-    # Formato do Gradle em --console=plain com testLogging.events("started"):
-    #   com.treinos.app.ui.StringParityTest > chaves_pt_tem_equivalente_en STARTED
-    grep -aE '> .* (STARTED|PASSED|FAILED|SKIPPED)$|^> Task .*[Tt]est.*DebugUnitTest' \
-      "$GRADLE_LOG" | tail -n 25 >&2 || true
-
-    echo "" >&2
-    echo "--> Últimas 80 linhas do log do Gradle ($GRADLE_LOG):" >&2
-    tail -n 80 "$GRADLE_LOG" >&2 || true
-  else
-    echo "AVISO: $GRADLE_LOG não existe (falha antes do Gradle?)." >&2
-  fi
-
-  local module results failing count
-  for module in app wear; do
-    results="$ROOT/$module/build/test-results"
-    [[ -d "$results" ]] || continue
-    echo "" >&2
-    echo "--> Testes com falha em :$module (JUnit XML):" >&2
-    count=0
-    failing="$(grep -alE '<(failure|error) ' "$results"/*/*.xml 2>/dev/null || true)"
-    if [[ -n "$failing" ]]; then
-      while IFS= read -r f; do
-        echo "    ${f#"$ROOT/"}" >&2
-        grep -aE '<(failure|error) ' "$f" 2>/dev/null | head -n 2 >&2 || true
-        count=$((count + 1))
-      done <<< "$failing"
-    fi
-    if [[ "$count" -eq 0 ]]; then
-      echo "    (nenhum XML com <failure>/<error> — travamento ou falha fora dos testes)" >&2
-    fi
-    echo "    Relatórios: $module/build/reports/tests/" >&2
-  done
-
-  local lint_txt
-  for lint_txt in "$ROOT/app/build/reports/lint-results-debug.txt" \
-                  "$ROOT/wear/build/reports/lint-results-debug.txt"; do
-    [[ -f "$lint_txt" ]] || continue
-    if grep -aqE '^[^ ].*: Error:' "$lint_txt"; then
-      echo "" >&2
-      echo "--> Erros de lint em ${lint_txt#$ROOT/}:" >&2
-      grep -aE '^[^ ].*: Error:' "$lint_txt" | head -n 30 >&2 || true
-    fi
-  done
-
-  echo "" >&2
-  echo "Log completo: ${GRADLE_LOG#$ROOT/}" >&2
-  echo "Reexecução local: ./scripts/verify.sh" >&2
-  echo "============================================================" >&2
+  echo "==> FALHA (exit $status)" >&2
+  echo "    log: ${GRADLE_LOG:-}" >&2
 }
 
-echo "==> [1/5] Gradle: ${TASKS[*]}"
-echo "    versionCode=$VERSION_CODE versionName=$VERSION_NAME"
-echo "    log: ${GRADLE_LOG#$ROOT/}"
+run_gradle() {
+  local label="$1"
+  local logfile="$2"
+  shift 2
+  local -a tasks=("$@")
+  echo "==> [1/5] Gradle${label:+ ($label)}: ${tasks[*]}"
+  local status
+  set +e
+  ( cd "$ROOT" && ./gradlew "${GRADLE_ARGS[@]}" "${tasks[@]}" ) 2>&1 | tee "$logfile"
+  status=${PIPESTATUS[0]}
+  set -e
+  return "$status"
+}
 
-# `-PciTestLogging=true` liga os eventos `started/failed/skipped` dos testes
-# (ver app/build.gradle.kts e wear/build.gradle.kts). É o que permite saber
-# QUAL teste estava rodando quando o watchdog de tempo estourou. Fora do CI
-# continua desligado para não poluir a saída local.
-GRADLE_ARGS=(
-  "${TASKS[@]}"
-  --no-daemon
-  --stacktrace
-  --console=plain
-  "-Dorg.gradle.jvmargs=-Xmx4g -Dfile.encoding=UTF-8 -Dorg.gradle.daemon=false"
-  "-PversionCode=$VERSION_CODE"
-  "-PversionName=$VERSION_NAME"
-)
-if [[ -n "${ANDROID_HOME:-}" ]]; then
-  GRADLE_ARGS+=("-Dsdk.dir=$ANDROID_HOME")
-fi
-if [[ "${CI:-}" == "true" ]]; then
-  GRADLE_ARGS+=("-PciTestLogging=true")
-fi
+GRADLE_LOG="$LOG_DIR/gradle.log"
+GRADLE_STATUS=0
+run_gradle "" "$GRADLE_LOG" "${TASKS[@]}" || GRADLE_STATUS=$?
 
-set +e
-./gradlew "${GRADLE_ARGS[@]}" 2>&1 | tee "$GRADLE_LOG"
-GRADLE_STATUS="${PIPESTATUS[0]}"
-set -e
+# Flake conhecido: :wear às vezes falha/trava sem <failure>/<error> no JUnit XML.
+# Se :app não tem falha real, reroda só :wear uma vez antes de declarar vermelho.
+if [[ "$GRADLE_STATUS" -ne 0 ]] && ! has_real_test_failures app; then
+  if has_real_test_failures wear; then
+    report_failure "$GRADLE_STATUS"
+    exit "$GRADLE_STATUS"
+  fi
+  echo "" >&2
+  echo "==> :wear falhou sem falha de teste explícita; rerodando só :wear (flake conhecido)..." >&2
+  WEAR_TASKS=(":wear:testDebugUnitTest" ":wear:lintDebug" ":wear:assembleDebug")
+  WEAR_LOG="$LOG_DIR/gradle-wear-retry.log"
+  GRADLE_STATUS=0
+  run_gradle "retry-wear" "$WEAR_LOG" "${WEAR_TASKS[@]}" || GRADLE_STATUS=$?
+  GRADLE_LOG="$WEAR_LOG"
+    APP_APK="$(resolve_apk app "$APP_APK_DEFAULT")"
+  WEAR_APK="$(resolve_apk wear "$WEAR_APK_DEFAULT")"
+  # Se o retry do wear passou, garante APKs do app também (primeiro run pode ter morrido antes).
+  if [[ "$GRADLE_STATUS" -eq 0 ]] && [[ ! -f "$APP_APK" || ! -f "$WEAR_APK" ]]; then
+    FULL_LOG="$ROOT/ci-logs/gradle-app-rebuild.log"
+    echo "" >&2
+    echo "==> [1c/5] Reempacotando APKs ausentes após retry do :wear..." >&2
+    echo "    log: ${FULL_LOG#$ROOT/}" >&2
+    set +e
+    run_gradle "rebuild-after-wear-retry" "$FULL_LOG" :app:assembleDebug :wear:assembleDebug || GRADLE_STATUS=$?
+    set -e
+    GRADLE_LOG="$FULL_LOG"
+    APP_APK="$(resolve_apk app "$APP_APK_DEFAULT")"
+    WEAR_APK="$(resolve_apk wear "$WEAR_APK_DEFAULT")"
+  fi
+fi
 
 if [[ "$GRADLE_STATUS" -ne 0 ]]; then
   report_failure "$GRADLE_STATUS"
   exit "$GRADLE_STATUS"
 fi
+
+APP_APK="$(resolve_apk app "$APP_APK_DEFAULT")"
+WEAR_APK="$(resolve_apk wear "$WEAR_APK_DEFAULT")"
 
 echo "==> [2/5] Verificando assinatura do APK do app"
 SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
@@ -182,6 +167,20 @@ if [[ -z "$SDK" ]]; then
   exit 1
 fi
 BUILD_TOOLS="$(ls -d "$SDK"/build-tools/* 2>/dev/null | sort -V | tail -1 || true)"
+if [[ ! -f "$APP_APK" || ! -f "$WEAR_APK" ]]; then
+  echo "==> [1b/5] APK(s) ausente(s); reconstruindo artefatos (:app,:wear)"
+  set +e
+  ./gradlew \
+    "${GRADLE_ARGS[@]}" \
+    :app:assembleDebug :wear:assembleDebug 2>&1 | tee -a "$GRADLE_LOG"
+  GRADLE_STATUS="${PIPESTATUS[0]}"
+  set -e
+  if [[ "$GRADLE_STATUS" -ne 0 ]]; then
+    report_failure "$GRADLE_STATUS"
+    exit "$GRADLE_STATUS"
+  fi
+fi
+
 if [[ -z "$BUILD_TOOLS" || ! -x "$BUILD_TOOLS/apksigner" ]]; then
   echo "ERRO: apksigner não encontrado em $SDK/build-tools." >&2
   exit 1

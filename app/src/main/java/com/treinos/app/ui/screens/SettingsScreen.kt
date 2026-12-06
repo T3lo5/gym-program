@@ -35,6 +35,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -188,6 +189,13 @@ fun SettingsScreen(
     // H6-7: estado e callback do toggle "Usar cores do sistema".
     useDynamicColor: Boolean = false,
     onDynamicColorChanged: (Boolean) -> Unit = {},
+    // Lembrete de treino (notificação local).
+    workoutReminderEnabled: Boolean = false,
+    workoutReminderHour: Int = 18,
+    workoutReminderMinute: Int = 0,
+    workoutReminderPermissionGranted: Boolean = true,
+    onWorkoutReminderChanged: (Boolean, Int, Int) -> Unit = { _, _, _ -> },
+    onRequestNotificationPermission: () -> Unit = {},
 ) {
     var url by remember(backendUrl) { mutableStateOf(backendUrl) }
     val clipboard = LocalClipboardManager.current
@@ -217,6 +225,10 @@ fun SettingsScreen(
     var permissionsExpanded by remember(permissions) {
         mutableStateOf(permissions.notificationsMissing || permissions.installMissing)
     }
+    var reminderEnabledLocal by remember(workoutReminderEnabled) { mutableStateOf(workoutReminderEnabled) }
+    var reminderHour by remember(workoutReminderHour) { mutableIntStateOf(workoutReminderHour) }
+    var reminderMinute by remember(workoutReminderMinute) { mutableIntStateOf(workoutReminderMinute) }
+    var showReminderTimeDialog by remember { mutableStateOf(false) }
 
     // H3-51: checagem sob demanda — uma vez por processo ao abrir Ajustes;
     // nunca polling. O botão manual repete a checagem quando o usuário quiser.
@@ -1149,6 +1161,70 @@ fun SettingsScreen(
                 // H4-7: CSV — saída que o Excel/Sheets abre e entrada dos
                 // exportes do Strong e do Hevy, com pré-visualização antes de
                 // gravar. Import aditivo: nada existente é apagado.
+                TreinosCard(modifier = Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier.padding(TreinosSpacing.spaceL),
+                        verticalArrangement = Arrangement.spacedBy(TreinosSpacing.spaceS),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.settings_reminder_title),
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            text = stringResource(R.string.settings_reminder_desc),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.settings_reminder_toggle),
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Switch(
+                                checked = reminderEnabledLocal,
+                                onCheckedChange = { enabled ->
+                                    reminderEnabledLocal = enabled
+                                    if (enabled && !workoutReminderPermissionGranted) {
+                                        onRequestNotificationPermission()
+                                    }
+                                    onWorkoutReminderChanged(enabled, reminderHour, reminderMinute)
+                                },
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(TreinosSpacing.spaceS),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.settings_reminder_time_label),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f),
+                            )
+                            OutlinedButton(onClick = { showReminderTimeDialog = true }) {
+                                Text(String.format("%02d:%02d", reminderHour, reminderMinute))
+                            }
+                        }
+                        if (!workoutReminderPermissionGranted && reminderEnabledLocal) {
+                            StatusText(
+                                text = stringResource(R.string.settings_reminder_permission_hint),
+                                isSuccess = false,
+                                announce = false,
+                            )
+                        }
+                    }
+                }
+
+                // ---------------- Exportar e importar CSV (H4-7) ----------------
                 TreinosCard(modifier = Modifier.fillMaxWidth()) {
                     Column(
                         modifier = Modifier.padding(TreinosSpacing.spaceL),

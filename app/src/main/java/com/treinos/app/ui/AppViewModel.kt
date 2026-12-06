@@ -947,8 +947,17 @@ class AppViewModel(
     val autoBackupLastRunAt: StateFlow<Long> = _autoBackupLastRunAt.asStateFlow()
     private val _autoBackupLastError = MutableStateFlow(preferences.autoBackupLastError)
     val autoBackupLastError: StateFlow<String?> = _autoBackupLastError.asStateFlow()
+
     private val _autoBackupLastErrorAt = MutableStateFlow(preferences.autoBackupLastErrorAt)
     val autoBackupLastErrorAt: StateFlow<Long> = _autoBackupLastErrorAt.asStateFlow()
+
+    // Lembrete de treino (agenda local).
+    private val _workoutReminderEnabled = MutableStateFlow(preferences.workoutReminderEnabled)
+    val workoutReminderEnabled: StateFlow<Boolean> = _workoutReminderEnabled.asStateFlow()
+    private val _workoutReminderHour = MutableStateFlow(preferences.workoutReminderHour)
+    val workoutReminderHour: StateFlow<Int> = _workoutReminderHour.asStateFlow()
+    private val _workoutReminderMinute = MutableStateFlow(preferences.workoutReminderMinute)
+    val workoutReminderMinute: StateFlow<Int> = _workoutReminderMinute.asStateFlow()
 
     private val _bodyWeightKg = MutableStateFlow(preferences.bodyWeightKg)
     val bodyWeightKg: StateFlow<Double?> = _bodyWeightKg.asStateFlow()
@@ -1041,6 +1050,10 @@ class AppViewModel(
         // H3-9: re-agenda backup automático se o usuário já habilitou.
         runCatching {
             com.treinos.app.data.backup.AutoBackupScheduler.sync(context, preferences)
+        }
+        // Lembrete de treino: re-agenda no boot/abertura conforme prefs.
+        runCatching {
+            com.treinos.app.data.reminder.WorkoutReminderScheduler.sync(context, preferences)
         }
         viewModelScope.launch {
             activePlans.collect {
@@ -3310,6 +3323,21 @@ class AppViewModel(
         preferences.clearAutoBackupError()
         _autoBackupLastError.value = null
         _autoBackupLastErrorAt.value = 0L
+    }
+
+    // ---------------- Lembrete de treino (agenda local) -----------------------
+
+    fun setWorkoutReminder(context: Context, enabled: Boolean, hour: Int, minute: Int) {
+        val h = hour.coerceIn(0, 23)
+        val m = minute.coerceIn(0, 59)
+        preferences.workoutReminderEnabled = enabled
+        preferences.workoutReminderHour = h
+        preferences.workoutReminderMinute = m
+        _workoutReminderEnabled.value = enabled
+        _workoutReminderHour.value = h
+        _workoutReminderMinute.value = m
+        val appContext = context.applicationContext
+        com.treinos.app.data.reminder.WorkoutReminderScheduler.sync(appContext, preferences)
     }
 
     fun setBackupMessage(message: String?) {

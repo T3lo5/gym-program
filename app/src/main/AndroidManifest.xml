@@ -73,6 +73,21 @@
                 android:resource="@xml/today_widget_info" />
         </receiver>
 
+        <!-- Lembrete de treino: dispara notificação no horário agendado. -->
+        <receiver
+            android:name=".data.reminder.WorkoutReminderReceiver"
+            android:exported="false" />
+
+        <!-- Re-agenda lembrete após reboot/atualização (opt-in). -->
+        <receiver
+            android:name=".data.reminder.WorkoutReminderBootReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
         <!-- Wear OS Data Layer: recebe comandos do relógio -->
         <service
             android:name=".data.wear.WearCommandListenerService"

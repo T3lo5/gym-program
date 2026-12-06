@@ -1025,4 +1025,17 @@
     <string name="backup_auto_running">Backup automático em execução…</string>
     <string name="backup_auto_permission_lost">A permissão da pasta de backup foi perdida. Escolha a pasta novamente.</string>
     <string name="action_dismiss">Dispensar</string>
+
+    <!-- Lembrete de treino -->
+    <string name="settings_reminder_title">Lembrete de treino</string>
+    <string name="settings_reminder_desc">Receba um aviso no horário escolhido nos dias em que houver treino planejado. Tudo local, sem nuvem.</string>
+    <string name="settings_reminder_toggle">Ativar lembrete diário</string>
+    <string name="settings_reminder_time">Horário: %1$s</string>
+    <string name="settings_reminder_time_label">Ajustar horário</string>
+    <string name="settings_reminder_permission_hint">A permissão de notificações está desativada. Ative para receber o lembrete.</string>
+    <string name="notification_workout_reminder_channel">Lembretes de treino</string>
+    <string name="notification_workout_reminder_channel_desc">Aviso diário quando há treino planejado</string>
+    <string name="notification_workout_reminder_title">Hora do treino</string>
+    <string name="notification_workout_reminder_default">Você tem um treino planejado para hoje.</string>
+    <string name="notification_workout_reminder_body">Treino de hoje: %1$s</string>
 </resources>

@@ -391,6 +391,7 @@ class AppPreferences private constructor(
             else prefs.edit().putString(KEY_AUTO_BACKUP_LAST_ERROR, value).apply()
         }
 
+
     var autoBackupLastErrorAt: Long
         get() = prefs.getLong(KEY_AUTO_BACKUP_LAST_ERROR_AT, 0L)
         set(value) { prefs.edit().putLong(KEY_AUTO_BACKUP_LAST_ERROR_AT, value).apply() }
@@ -416,6 +417,43 @@ class AppPreferences private constructor(
             .remove(KEY_AUTO_BACKUP_LAST_ERROR_AT)
             .apply()
     }
+
+    // --- Lembrete de treino (notificação local) ---
+
+    var reminderEnabled: Boolean
+        get() = prefs.getBoolean(KEY_REMINDER_ENABLED, false)
+        set(value) { prefs.edit().putBoolean(KEY_REMINDER_ENABLED, value).apply() }
+
+    /** Hora local (0-23) do lembrete. */
+    var reminderHour: Int
+        get() = prefs.getInt(KEY_REMINDER_HOUR, 18).coerceIn(0, 23)
+        set(value) { prefs.edit().putInt(KEY_REMINDER_HOUR, value.coerceIn(0, 23)).apply() }
+
+    /** Minuto (0-59) do lembrete. */
+    var reminderMinute: Int
+        get() = prefs.getInt(KEY_REMINDER_MINUTE, 0).coerceIn(0, 59)
+        set(value) { prefs.edit().putInt(KEY_REMINDER_MINUTE, value.coerceIn(0, 59)).apply() }
+
+    /** Dia (yyyy-MM-dd) em que o lembrete já foi disparado, para não repetir. */
+    var reminderLastNotifiedDate: String?
+        get() = prefs.getString(KEY_REMINDER_LAST_NOTIFIED_DATE, null)
+        set(value) {
+            if (value == null) prefs.edit().remove(KEY_REMINDER_LAST_NOTIFIED_DATE).apply()
+            else prefs.edit().putString(KEY_REMINDER_LAST_NOTIFIED_DATE, value).apply()
+        }
+
+    // Aliases usados pela UI/VM da agenda (mantém compat com chaves existentes).
+    var workoutReminderEnabled: Boolean
+        get() = reminderEnabled
+        set(value) { reminderEnabled = value }
+
+    var workoutReminderHour: Int
+        get() = reminderHour
+        set(value) { reminderHour = value }
+
+    var workoutReminderMinute: Int
+        get() = reminderMinute
+        set(value) { reminderMinute = value }
 
     companion object {
         /** Nome do arquivo de prefs (vira treinos_prefs.xml no disco; rules de backup o citam). */
@@ -488,5 +526,9 @@ class AppPreferences private constructor(
         private const val KEY_AUTO_BACKUP_LAST_SUCCESS_AT = "auto_backup_last_success_at"
         private const val KEY_AUTO_BACKUP_LAST_ERROR = "auto_backup_last_error"
         private const val KEY_AUTO_BACKUP_LAST_ERROR_AT = "auto_backup_last_error_at"
+        private const val KEY_REMINDER_ENABLED = "reminder_enabled"
+        private const val KEY_REMINDER_HOUR = "reminder_hour"
+        private const val KEY_REMINDER_MINUTE = "reminder_minute"
+        private const val KEY_REMINDER_LAST_NOTIFIED_DATE = "reminder_last_notified_date"
     }
 }

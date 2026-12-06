@@ -37,6 +37,7 @@ import androidx.core.content.FileProvider
 import androidx.core.content.pm.PackageInfoCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.health.connect.client.HealthConnectClient
+import androidx.core.app.NotificationManagerCompat
 import com.treinos.app.data.backup.BackupSizeGuard
 import com.treinos.app.data.backup.BackupValidator
 import com.treinos.app.data.MeasurementPhotoStore
@@ -140,6 +141,9 @@ fun TreinosApp(viewModel: AppViewModel) {
         if (autoBackupLastRunAt <= 0L) null
         else java.text.SimpleDateFormat("dd/MM HH:mm", java.util.Locale.getDefault()).format(java.util.Date(autoBackupLastRunAt))
     }
+    val workoutReminderEnabled by viewModel.workoutReminderEnabled.collectAsStateWithLifecycle()
+    val workoutReminderHour by viewModel.workoutReminderHour.collectAsStateWithLifecycle()
+    val workoutReminderMinute by viewModel.workoutReminderMinute.collectAsStateWithLifecycle()
     // H4-7: exportar CSV e importar de Strong/Hevy.
     val csvImportState by viewModel.csvImportState.collectAsStateWithLifecycle()
     val csvMessage by viewModel.csvMessage.collectAsStateWithLifecycle()
@@ -818,6 +822,18 @@ fun TreinosApp(viewModel: AppViewModel) {
                     onDynamicColorChanged = { enabled ->
                         viewModel.setUseDynamicColor(enabled)
                     },
+                    workoutReminderEnabled = workoutReminderEnabled,
+                    workoutReminderHour = workoutReminderHour,
+                    workoutReminderMinute = workoutReminderMinute,
+                    workoutReminderPermissionGranted = NotificationManagerCompat.from(context).areNotificationsEnabled(),
+                    onWorkoutReminderChanged = { enabled, hour, minute ->
+                        val notificationsGrantedNow = NotificationManagerCompat.from(context).areNotificationsEnabled()
+                        if (enabled && !notificationsGrantedNow) {
+                            viewModel.requestNotificationsPermission()
+                        }
+                        viewModel.setWorkoutReminder(context, enabled, hour, minute)
+                    },
+                    onRequestNotificationPermission = { viewModel.requestNotificationsPermission() },
                 )
 
                 Screen.Gamification -> GamificationScreen(
