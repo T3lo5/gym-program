@@ -1043,4 +1043,9 @@
     <string name="notification_workout_reminder_channel_desc">Daily reminder when a workout is planned</string>
     <string name="notification_workout_reminder_title">Time to train</string>
     <string name="notification_workout_reminder_default">You have a workout planned for today.</string>
+
+    <string name="workout_show_tips">Show tips</string>
+    <string name="workout_hide_tips">Hide tips</string>
+    <string name="workout_last_performance">Last: %1$d×%2$s kg%3$s</string>
+    <string name="workout_last_performance_at_rpe"> @ RPE %1$s</string>
 </resources>

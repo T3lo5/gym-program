@@ -1489,6 +1489,58 @@ private fun ExerciseCard(
                     )
                 }
 
+                val cues = media?.cues.orEmpty()
+                val mistakes = media?.mistakes.orEmpty()
+                if (cues.isNotEmpty() || mistakes.isNotEmpty()) {
+                    var tipsExpanded by rememberSaveable(exercise.exercise.id) { mutableStateOf(false) }
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        TextButton(
+                            onClick = { tipsExpanded = !tipsExpanded },
+                            modifier = Modifier.minimumInteractiveComponentSize(),
+                            contentPadding = PaddingValues(horizontal = 0.dp, vertical = 4.dp),
+                        ) {
+                            Text(
+                                text = if (tipsExpanded) {
+                                    stringResource(R.string.workout_hide_tips)
+                                } else {
+                                    stringResource(R.string.workout_show_tips)
+                                },
+                                style = MaterialTheme.typography.labelLarge,
+                            )
+                        }
+                        if (tipsExpanded) {
+                            if (cues.isNotEmpty()) {
+                                Text(
+                                    text = stringResource(R.string.exercise_detail_cues),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                                cues.take(3).forEach { cue ->
+                                    Text(
+                                        text = "• $cue",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                            if (mistakes.isNotEmpty()) {
+                                Text(
+                                    text = stringResource(R.string.exercise_detail_mistakes),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.error,
+                                )
+                                mistakes.take(2).forEach { mistake ->
+                                    Text(
+                                        text = "• $mistake",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
                 val sets = exercise.sets.sortedBy { it.setNumber }
                 if (sets.isEmpty()) {
                     Text(

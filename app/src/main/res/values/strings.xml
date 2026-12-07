@@ -180,6 +180,8 @@
     <string name="workout_footer">Cada série é gravada no aparelho assim que você confirma. Nada sai daqui até você sincronizar.</string>
     <string name="workout_no_sets">Nenhuma série registrada ainda.</string>
     <string name="workout_last_performance">Última vez: %1$s</string>
+    <string name="workout_show_tips">Ver dicas</string>
+    <string name="workout_hide_tips">Ocultar dicas</string>
     <string name="workout_last_performance_reps">%1$d reps</string>
     <string name="workout_last_performance_weight">%1$s kg</string>
     <string name="workout_last_performance_weight_reps">%1$s kg × %2$d</string>
