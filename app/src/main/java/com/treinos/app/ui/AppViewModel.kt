@@ -1203,8 +1203,12 @@ class AppViewModel(
         val rest = _restRemaining.value
         // H6-2: pausa/retomada/estende viajam no estado publicado — o relógio
         // usa o sinal para congelar ou reiniciar a própria contagem.
-        val estado = WearSessionMapper.toWearState(session, exerciseIndex, rest)
-            .copy(restPaused = _restPaused.value)
+        val estado = WearSessionMapper.toWearState(
+            session = session,
+            exerciseIndex = exerciseIndex,
+            restRemainingSeconds = rest,
+            restPaused = _restPaused.value,
+        )
         _wearState.value = estado
         // O fio que faltava desde o H2-2: o estado só existia no StateFlow
         // local, que ninguém consumia — o Data Layer nunca o recebia e o
@@ -2322,9 +2326,21 @@ class AppViewModel(
                 // `inProgressSession`, que sai de "in_progress" e viria nulo.
                 // Só musculação gera card de séries; corrida e mobilidade ficam
                 // fora de escopo.
-                _postWorkoutSummary.value = repository.observeSession(sessionId).first()
+                val finished = repository.observeSession(sessionId).first()
+                _postWorkoutSummary.value = finished
                     ?.takeIf { SessionKind.fromModality(it.session.modality) == SessionKind.STRENGTH }
-                    ?.let { WorkoutSummary.from(it) }
+                    ?.let { session ->
+                        val before = repository.observeSessions().first()
+                            .filter { it.session.id != sessionId && it.session.status == "completed" }
+                        val prCount = session.exercises.count { ex ->
+                            val now = com.treinos.app.ui.progression.personalRecord(before + session, ex.exercise.exerciseId)
+                            val prev = com.treinos.app.ui.progression.personalRecord(before, ex.exercise.exerciseId)
+                            val nowDate = now?.achievedAtMillis
+                            val prevDate = prev?.achievedAtMillis
+                            nowDate != null && nowDate != prevDate
+                        }
+                        WorkoutSummary.from(session, prCount)
+                    }
                 _message.value = context.getString(R.string.msg_workout_finished)
             } catch (error: Exception) {
                 _message.value = uiErrorMessage(error, context, R.string.msg_finish_workout_error)

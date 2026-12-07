@@ -14,6 +14,7 @@ object WearSessionMapper {
         exerciseIndex: Int,
         restRemainingSeconds: Int?,
         nowMillis: Long = System.currentTimeMillis(),
+        restPaused: Boolean = false,
     ): WearWorkoutState {
         val exercicios = session.exercises
         val idx = exerciseIndex.coerceIn(0, (exercicios.size - 1).coerceAtLeast(0))
@@ -67,6 +68,7 @@ object WearSessionMapper {
             lastReps = ultimoSet?.reps,
             restSeconds = ex?.restSeconds ?: 90,
             restRemainingSeconds = restRemainingSeconds,
+            restPaused = restPaused,
             intervalPhase = intervalo?.first,
             intervalRemainingSeconds = intervalo?.second,
             nextExerciseName = proximo?.let { e ->

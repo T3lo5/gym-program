@@ -19,13 +19,14 @@ data class WorkoutSummary(
     val durationSeconds: Long,
     val exercisesDone: Int,
     val exercisesTotal: Int,
+    val prCount: Int = 0,
 ) {
     companion object {
         /**
          * Espera a sessão já finalizada (`totalDurationSeconds` gravado por
          * `WorkoutRepository.finishSession`).
          */
-        fun from(session: SessionWithExercises): WorkoutSummary {
+        fun from(session: SessionWithExercises, prCount: Int = 0): WorkoutSummary {
             var setsDone = 0
             var volumeKg = 0.0
             var setsPlanned = 0
@@ -50,6 +51,7 @@ data class WorkoutSummary(
                 durationSeconds = session.session.totalDurationSeconds.coerceAtLeast(0L),
                 exercisesDone = exercisesDone,
                 exercisesTotal = session.exercises.size,
+                prCount = prCount,
             )
         }
 

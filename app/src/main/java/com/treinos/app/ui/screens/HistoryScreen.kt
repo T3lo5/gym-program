@@ -122,6 +122,7 @@ import com.treinos.app.ui.history.muscleVolumeBars
 import com.treinos.app.ui.history.sessionDates
 import com.treinos.app.ui.history.sessionDay
 import com.treinos.app.ui.history.weekDayLabels
+import com.treinos.app.ui.progression.personalRecord
 import com.treinos.app.ui.UiState
 import androidx.compose.ui.res.stringResource
 import com.treinos.app.R
@@ -373,6 +374,8 @@ fun HistoryScreen(
                             onDeleteActivity = onDeleteActivity,
                             onUpdateSet = onUpdateSet,
                             onDeleteSet = onDeleteSet,
+                            onDeleteSession = { onDeleteSession(session.session.id) },
+                            sessionPrCount = sessionPrCount(session, sessions),
                         )
                     }
 
@@ -695,10 +698,12 @@ private fun HistorySessionRow(
     exerciseMedia: Map<String, ExerciseMedia>,
     onOpenExerciseDetail: (String) -> Unit,
     onOpenExerciseHistory: (String) -> Unit,
-    onEditActivity: (Long) -> Unit,
-    onDeleteActivity: (Long) -> Unit,
     onUpdateSet: (SetLogEntity, SetInput) -> Unit,
     onDeleteSet: (SetLogEntity) -> Unit,
+    onEditActivity: (Long) -> Unit,
+    onDeleteActivity: (Long) -> Unit,
+    onDeleteSession: (Long) -> Unit,
+    sessionPrCount: Int = 0,
 ) {
     if (session.session.source == MANUAL_SESSION_SOURCE) {
         ActivityCard(
@@ -710,10 +715,12 @@ private fun HistorySessionRow(
         SessionCard(
             session = session,
             exerciseMedia = exerciseMedia,
+            sessionPrCount = sessionPrCount,
             onOpenExerciseDetail = onOpenExerciseDetail,
             onOpenExerciseHistory = onOpenExerciseHistory,
             onUpdateSet = onUpdateSet,
             onDeleteSet = onDeleteSet,
+            onDeleteSession = { onDeleteSession(session.session.id) },
         )
     }
 }
@@ -1019,15 +1026,26 @@ private fun ActivityCard(
     }
 }
 
+private fun sessionPrCount(session: SessionWithExercises, allSessions: List<SessionWithExercises>): Int {
+    val zone = java.time.ZoneId.systemDefault()
+    val day = sessionDay(session) ?: return 0
+    return session.exercises.count { ex ->
+        val pr = personalRecord(allSessions, ex.exercise.exerciseId) ?: return@count false
+        val achieved = pr.achievedAtMillis ?: return@count false
+        java.time.Instant.ofEpochMilli(achieved).atZone(zone).toLocalDate() == day
+    }
+}
+
 @Composable
 private fun SessionCard(
     session: SessionWithExercises,
     exerciseMedia: Map<String, ExerciseMedia>,
+    sessionPrCount: Int = 0,
     onOpenExerciseDetail: (String) -> Unit,
     onOpenExerciseHistory: (String) -> Unit,
     onUpdateSet: (SetLogEntity, SetInput) -> Unit,
     onDeleteSet: (SetLogEntity) -> Unit,
-    onDeleteSession: (Long) -> Unit = {},
+    onDeleteSession: () -> Unit,
 ) {
     var expanded by remember(session.session.id) { mutableStateOf(false) }
     // H3-54: a folha "Editar séries" só existe para sessão concluída. Como na
@@ -1039,7 +1057,6 @@ private fun SessionCard(
     var confirmDeleteSession by rememberSaveable(session.session.id) { mutableStateOf(false) }
     val totalSets = session.exercises.sumOf { it.sets.size }
     val completed = session.session.status == STATUS_COMPLETED
-    // H3-52: estados de acessibilidade resolvidos na composição.
     val expandedDesc = stringResource(R.string.history_state_expanded)
     val collapsedDesc = stringResource(R.string.history_state_collapsed)
     val durationText = stringResource(
@@ -1047,6 +1064,8 @@ private fun SessionCard(
         formatDuration(session.session.totalDurationSeconds),
     )
     val setsText = stringResource(R.string.history_series_count, totalSets)
+    val totalVolumeKg = session.exercises.sumOf { ex -> ex.sets.sumOf { (it.weightKg ?: 0.0) * (it.reps ?: 0) } }
+    val totalReps = session.exercises.sumOf { ex -> ex.sets.sumOf { (it.reps ?: 0).toLong() } }.toInt()
 
     TreinosCard(
         modifier = Modifier.fillMaxWidth(),
@@ -1106,6 +1125,7 @@ private fun SessionCard(
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            val prBadge = if (sessionPrCount > 0) " • " + stringResource(R.string.history_session_pr_count, sessionPrCount) else ""
             Text(
                 text = buildString {
                     append("${formatDateTime(session.session.startedAt)} • ")
@@ -1115,10 +1135,24 @@ private fun SessionCard(
                         ?.takeIf { it > 0.0 }
                         ?.let { append(" • ${formatRunDistanceKm(it)}") }
                     append(" • $setsText")
+                    append(prBadge)
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            if (totalVolumeKg > 0.0 || totalReps > 0) {
+                Text(
+                    text = buildString {
+                        if (totalVolumeKg > 0.0) append(formatVolumeKg(totalVolumeKg))
+                        if (totalReps > 0) {
+                            if (isNotEmpty()) append(" • ")
+                            append(stringResource(R.string.history_session_total_reps, totalReps))
+                        }
+                    },
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
 
             // H4-11: nota da sessão no histórico — só quando existe; sessões
             // antigas sem nota não ganham linha vazia.
@@ -1246,7 +1280,7 @@ private fun SessionCard(
         onConfirm = {
             confirmDeleteSession = false
             expanded = false
-            onDeleteSession(session.session.id)
+            onDeleteSession()
         },
         title = stringResource(R.string.history_delete_session_title),
         message = stringResource(R.string.history_delete_session_body, sessionLabel),

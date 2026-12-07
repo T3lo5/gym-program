@@ -133,6 +133,8 @@
     <!-- H3-53: resumo pós-treino na Home -->
     <string name="home_summary_kicker">Boa!</string>
     <string name="home_summary_title">Treino na conta</string>
+    <string name="home_summary_pr_celebration">Novo recorde batido! %1$d PR%2$s nesse treino.</string>
+    <string name="home_summary_pr_celebration_title">Boa! 🎯</string>
     <string name="home_summary_sets_of">%1$d de %2$d séries</string>
     <string name="home_summary_volume">Volume: %1$s</string>
     <string name="home_summary_volume_value">%1$s</string>
@@ -182,6 +184,7 @@
     <string name="workout_last_performance_weight">%1$s kg</string>
     <string name="workout_last_performance_weight_reps">%1$s kg × %2$d</string>
     <string name="workout_planned_sets">%1$d séries planejadas • descanso de %2$ds</string>
+    <string name="workout_planned_sets_with_target">%1$d séries × %2$s reps • descanso de %3$ds</string>
     <string name="workout_set">Série %1$d</string>
     <string name="workout_set_recorded">registrada</string>
     <string name="workout_repeat_last">Repetir última série</string>
@@ -196,6 +199,7 @@
     <string name="workout_superset_toggle_off">Sair da supersérie</string>
     <string name="workout_superset_toggle_helper">Vale para este treino e para os próximos com este plano.</string>
     <string name="workout_log_set">Registrar série %1$d</string>
+    <string name="workout_open_history">Histórico</string>
     <string name="workout_finish_title">Finalizar treino?</string>
     <string name="workout_finish_body">%1$d de %2$d séries registradas. Finalizar encerra a sessão e salva o treino no aparelho.</string>
     <string name="workout_set_dialog_title">Série %1$d — %2$s</string>
@@ -436,6 +440,7 @@
     <string name="history_activity_edit">Editar</string>
     <string name="history_activity_delete_title">Excluir o registro?</string>
     <string name="history_activity_delete_body">%1$s sai do histórico e do próximo backup. Não dá para desfazer.</string>
+    <string name="history_session_pr_count">+%1$d PR</string>
     <string name="history_delete_session_title">Excluir treino?</string>
     <string name="history_delete_session_body">%1$s sai do histórico e do próximo backup. Não dá para desfazer.</string>
     <string name="history_delete_session">Excluir treino</string>
@@ -653,6 +658,12 @@
     <string name="history_pool_length">Piscina %1$d m</string>
     <string name="history_stroke_label">Nado: %1$s</string>
     <string name="history_session_duration">duração %1$s</string>
+    <string name="history_session_total_reps">%1$d reps</string>
+    <string name="history_session_volume_label">Volume da sessão</string>
+    <string name="history_session_exercises_count">%1$d exercícios</string>
+    <string name="history_session_prs">%1$d PRs na sessão</string>
+    <string name="history_session_top_set">melhor: %1$s</string>
+    <string name="history_session_summary_title">Resumo da sessão</string>
     <string name="history_state_expanded">Expandido</string>
     <string name="history_state_collapsed">Recolhido</string>
 

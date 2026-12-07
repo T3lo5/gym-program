@@ -169,6 +169,7 @@ fun WorkoutScreen(
     applicableProgressions: Set<Long> = emptySet(),
     planTargetWeights: Map<Long, Double> = emptyMap(),
     onApplyProgression: (SessionExerciseWithSets) -> Unit = {},
+    onOpenExerciseHistory: (String) -> Unit = {},
 ) {
     // H3-31: o alvo do diálogo sobrevive à rotação — guardamos apenas os ids
     // (Bundle-friendly) e rederivamos os objetos da sessão a cada composição.
@@ -1285,6 +1286,7 @@ private fun ExerciseCard(
     showPrSeal: Boolean = false,
     lastPerformance: LastPerformance? = null,
     onOpenDetail: () -> Unit = {},
+    onOpenHistory: () -> Unit = {},
     onEditSet: (SetLogEntity) -> Unit,
     onNextExercise: () -> Unit,
     onSwapExercise: (() -> Unit)? = null,
@@ -1382,20 +1384,24 @@ private fun ExerciseCard(
                                     color = MaterialTheme.colorScheme.primary,
                                 )
                             }
+                            // P1.1: alvo do plano visível no cabeçalho (antes ficava só na Home/relógio).
+                            val plannedLabel = exercise.exercise.targetReps.takeIf { it.isNotBlank() }?.let { alvo ->
+                                stringResource(
+                                    R.string.workout_planned_sets_with_target,
+                                    exercise.exercise.plannedSets,
+                                    alvo,
+                                    exercise.exercise.restSeconds,
+                                )
+                            } ?: stringResource(
+                                R.string.workout_planned_sets,
+                                exercise.exercise.plannedSets,
+                                exercise.exercise.restSeconds,
+                            )
                             Text(
-                                text = stringResource(R.string.workout_planned_sets, exercise.exercise.plannedSets, exercise.exercise.restSeconds),
+                                text = plannedLabel,
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
-                            // H6-2: o alvo do plano já existe no Room e na Home —
-                            // aqui ele aparece no card, sem mudar o fluxo.
-                            exercise.exercise.targetReps.takeIf { it.isNotBlank() }?.let { alvo ->
-                                Text(
-                                    text = stringResource(R.string.workout_target_reps, alvo),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.primary,
-                                )
-                            }
                             if (isCurrent && !completed) {
                                 Text(
                                     text = stringResource(R.string.workout_current_exercise),
