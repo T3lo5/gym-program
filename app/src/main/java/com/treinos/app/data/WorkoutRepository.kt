@@ -1467,10 +1467,11 @@ open class WorkoutRepository(
 
     /**
      * Exporta todas as sessões com pelo menos uma série registrada no formato
-     * "Treinos" ([WorkoutCsvExporter]); sem sessão, sai só o cabeçalho.
+     * Hevy (vírgula, decimal ponto, cabeçalho EN) — compatível com Strong/Hevy
+     * e reimportável pelo próprio app. Sem sessão, sai só o cabeçalho.
      */
     suspend fun exportSessionsCsv(): String = withContext(Dispatchers.IO) {
-        WorkoutCsvExporter.exportSessionsCsv(
+        WorkoutCsvExporter.exportHevySessionsCsv(
             buildSessionDetails(
                 dao.getAllSessionEntities(),
                 dao.getAllSessionExercises(),
@@ -1478,6 +1479,9 @@ open class WorkoutRepository(
             ),
         )
     }
+
+    /** Alias explícito: mesmo formato Hevy (H4-7). */
+    suspend fun exportHevySessionsCsv(): String = exportSessionsCsv()
 
     /** Sessões do plano que já existem no banco, para a pré-visualização. */
     suspend fun csvDuplicates(plan: CsvImportPlan): Int = withContext(Dispatchers.IO) {

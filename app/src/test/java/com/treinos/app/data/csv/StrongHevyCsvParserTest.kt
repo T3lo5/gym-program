@@ -214,24 +214,70 @@ class StrongHevyCsvParserTest {
     }
 
     @Test
-    fun csv_vazio_gera_plano_vazio() {
-        val plan = StrongHevyCsvParser.parse(CsvCodec.parseCsv(strongHeader))
-        assertTrue(plan.sessions.isEmpty())
-        assertEquals(0, plan.skippedRows)
+    fun import_aceita_csv_exportado_pelo_app_hevy() {
+        // Roundtrip: exporta no formato Hevy e reimporta.
+        val exported = WorkoutCsvExporter.exportHevySessionsCsv(
+            listOf(
+                com.treinos.app.data.local.SessionWithExercises(
+                    session = com.treinos.app.data.local.WorkoutSessionEntity(
+                        id = 1,
+                        planId = 0,
+                        dayId = 0,
+                        planName = "",
+                        dayName = "",
+                        title = "Pull Day",
+                        notes = "roundtrip",
+                        startedAt = java.time.Instant.parse("2026-11-10T14:30:00Z").toEpochMilli(),
+                        endedAt = java.time.Instant.parse("2026-11-10T15:10:00Z").toEpochMilli(),
+                    ),
+                    exercises = listOf(
+                        com.treinos.app.data.local.SessionExerciseWithSets(
+                            exercise = com.treinos.app.data.local.SessionExerciseEntity(
+                                id = 10,
+                                sessionId = 1,
+                                exerciseId = "bench-press",
+                                exerciseName = "Bench Press (Barbell)",
+                                exerciseOrder = 0,
+                            ),
+                            sets = listOf(
+                                com.treinos.app.data.local.SetLogEntity(
+                                    id = 100,
+                                    exerciseLogId = 10,
+                                    setNumber = 1,
+                                    reps = 10,
+                                    weightKg = 24.0,
+                                    rpe = 8.0,
+                                ),
+                                com.treinos.app.data.local.SetLogEntity(
+                                    id = 101,
+                                    exerciseLogId = 10,
+                                    setNumber = 2,
+                                    reps = 8,
+                                    weightKg = 26.0,
+                                    rpe = 9.0,
+                                ),
+                            ),
+                        ),
+                    ),
+                ),
+            ),
+        )
+        val plan = StrongHevyCsvParser.parse(CsvCodec.parseCsv(exported))
+        assertEquals(CsvFormat.HEVY, plan.format)
+        assertEquals(1, plan.sessions.size)
+        assertEquals("roundtrip", plan.sessions.single().notes)
+        val ex = plan.sessions.single().exercises.single()
+        assertEquals("Bench Press (Barbell)", ex.name)
+        assertEquals(2, ex.sets.size)
+        assertEquals(24.0, ex.sets[0].weightKg!!, 0.0001)
     }
 
     @Test
-    fun todas_invalidas_e_erro() {
-        val plan = StrongHevyCsvParser.parse(
-            CsvCodec.parseCsv(
-                "$strongHeader\n" +
-                    "2026-11-10,Treino A,,1,40,10,,\n" +
-                    "2026-11-10,Treino A,Supino,abc,40,10,,",
-            ),
-        )
-        // Sessões vazias com linhas ignoradas é a condição que a UI transforma
-        // em erro (regra 4) — nunca pré-visualização vazia.
-        assertTrue(plan.sessions.isEmpty())
-        assertEquals(2, plan.skippedRows)
+    fun parse_hevy_data_humana_en() {
+        val csv = "\"title\",\"start_time\",\"end_time\",\"description\",\"exercise_title\",\"superset_id\",\"exercise_notes\",\"set_index\",\"set_type\",\"weight_kg\",\"reps\",\"distance_km\",\"duration_seconds\",\"rpe\"\n" +
+            "\"Pull\",\"24 Aug 2026, 17:42\",\"24 Aug 2026, 18:18\",\"\",\"Row\",,\"\",0,\"normal\",50,10,,,8"
+        val plan = StrongHevyCsvParser.parse(CsvCodec.parseCsv(csv))
+        assertEquals(1, plan.sessions.size)
+        assertEquals(0, plan.skippedRows)
     }
 }

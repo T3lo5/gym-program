@@ -7,97 +7,169 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /**
- * Exportador do formato "Treinos" (H4-7): UTF-8 com BOM, delimitador `;`,
- * decimal com vírgula, quebra `\r\n` e uma linha por série.
+ * Exporta o histórico de treinos para CSV em dois formatos.
  *
- * O texto é determinístico: mesma entrada → mesmo texto, sem `Locale` da
- * máquina (decimal sempre com vírgula, separador de milhar nunca).
+ * - [exportSessionsCsv]: formato "Treinos" do app (delimitador `;`, decimal vírgula, PT-BR).
+ * - [exportHevySessionsCsv]: formato Hevy/Strong (vírgula, decimal ponto, cabeçalho EN) — reimportável.
  */
 object WorkoutCsvExporter {
+    private val DATE_FMT: DateTimeFormatter = DateTimeFormatter.ofPattern("dd/MM/yyyy")
+    private val TIME_FMT: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
+    private val HEVY_DATE_FMT: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm", Locale.ENGLISH)
 
-    /** Cabeçalho exato do formato; é ele que versiona o arquivo. */
-    val HEADER = listOf(
+    private val HEADER = listOf(
         "Data",
         "Hora",
         "Treino",
         "Exercício",
         "Série",
+        "Peso (kg)",
         "Reps",
-        "Carga (kg)",
         "RPE",
-        "Aquecimento",
         "Duração (s)",
         "Distância (m)",
-        "Notas",
+        "Tipo da série",
     )
 
-    private const val DELIMITER = ';'
-    private const val LINE_BREAK = "\r\n"
-    private const val FALLBACK_TITLE = "Treino"
+    private val HEVY_HEADER = listOf(
+        "title",
+        "start_time",
+        "end_time",
+        "description",
+        "exercise_title",
+        "superset_id",
+        "exercise_notes",
+        "set_index",
+        "set_type",
+        "weight_kg",
+        "reps",
+        "distance_km",
+        "duration_seconds",
+        "rpe",
+    )
 
-    private val DATE_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd", Locale.ROOT)
-    private val TIME_FORMAT = DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT)
-
-    /**
-     * Exporta as sessões que têm pelo menos uma série registrada
-     * (`isCompleted = true`), inclusive as em andamento, ordenadas por
-     * `startedAt` e, dentro da sessão, por `exerciseOrder` e `setNumber`.
-     * Sessão sem série não gera linha; sem sessão alguma, sai só o cabeçalho.
-     */
-    fun exportSessionsCsv(sessions: List<SessionWithExercises>): String {
-        val zone = ZoneId.systemDefault()
-        val rows = mutableListOf(HEADER)
+    fun exportSessionsCsv(
+        sessions: List<SessionWithExercises>,
+        zoneId: ZoneId = ZoneId.systemDefault(),
+    ): String {
+        val rows = mutableListOf<List<String>>()
+        rows += HEADER
         sessions
-            .filter { details -> details.exercises.any { it.sets.any { set -> set.isCompleted } } }
-            .sortedWith(compareBy({ it.session.startedAt }, { it.session.id }))
+            .asSequence()
+            .filter { it.exercises.isNotEmpty() && it.exercises.any { ex -> ex.sets.isNotEmpty() } }
+            .sortedBy { it.session.startedAt }
             .forEach { details ->
-                val started = Instant.ofEpochMilli(details.session.startedAt).atZone(zone)
-                val title = sessionTitle(details)
-                val notes = details.session.notes
+                val session = details.session
+                val date = Instant.ofEpochMilli(session.startedAt).atZone(zoneId).toLocalDate()
+                val time = Instant.ofEpochMilli(session.startedAt).atZone(zoneId).toLocalTime()
+                val dateStr = DATE_FMT.format(date)
+                val timeStr = TIME_FMT.format(time)
+                val workoutName = session.title.ifBlank { session.planName.ifBlank { "Treino" } }
                 details.exercises
                     .sortedBy { it.exercise.exerciseOrder }
-                    .forEach { exercise ->
-                        val name = exercise.exercise.exerciseName
-                            .ifBlank { exercise.exercise.exerciseId }
-                        exercise.sets
-                            .sortedBy { it.setNumber }
-                            .forEach { set ->
-                                rows += listOf(
-                                    started.format(DATE_FORMAT),
-                                    started.format(TIME_FORMAT),
-                                    title,
-                                    name,
-                                    set.setNumber.toString(),
-                                    set.reps?.toString().orEmpty(),
-                                    set.weightKg?.let(::formatDecimal).orEmpty(),
-                                    set.rpe?.let(::formatDecimal).orEmpty(),
-                                    if (set.isWarmup) "Sim" else "Não",
-                                    set.durationSeconds?.toString().orEmpty(),
-                                    set.distanceMeters?.let(::formatDecimal).orEmpty(),
-                                    notes,
-                                )
+                    .forEach { ex ->
+                        val exName = ex.exercise.exerciseName.ifBlank { "Exercício" }
+                        ex.sets.sortedBy { it.setNumber }.forEach { set ->
+                            val type = when {
+                                set.isWarmup || set.setType == "warmup" -> "warmup"
+                                set.setType == "drop" -> "dropset"
+                                set.setType == "amrap" || set.setType == "failure" -> "failure"
+                                else -> "normal"
                             }
+                            rows += listOf(
+                                dateStr,
+                                timeStr,
+                                workoutName,
+                                exName,
+                                set.setNumber.toString(),
+                                formatDecimalComma(set.weightKg),
+                                set.reps?.toString() ?: "",
+                                set.rpe?.let { formatDecimalComma(it.toDouble()) } ?: "",
+                                set.durationSeconds?.toString() ?: "",
+                                set.distanceMeters?.let { formatDecimalComma(it) } ?: "",
+                                type,
+                            )
+                        }
                     }
             }
-        return CsvCodec.UTF8_BOM +
-            rows.joinToString(LINE_BREAK) { CsvCodec.writeCsvRow(it, DELIMITER) } +
-            LINE_BREAK
+        return renderCsv(rows, delimiter = ';')
     }
 
-    /** `title` → `dayName` → `planName` → "Treino". */
-    private fun sessionTitle(details: SessionWithExercises): String =
-        details.session.title
-            .ifBlank { details.session.dayName }
-            .ifBlank { details.session.planName }
-            .ifBlank { FALLBACK_TITLE }
+    fun exportHevySessionsCsv(
+        sessions: List<SessionWithExercises>,
+        zoneId: ZoneId = ZoneId.systemDefault(),
+    ): String {
+        val rows = mutableListOf<List<String>>()
+        rows += HEVY_HEADER
+        sessions
+            .asSequence()
+            .filter { it.exercises.isNotEmpty() && it.exercises.any { ex -> ex.sets.isNotEmpty() } }
+            .sortedBy { it.session.startedAt }
+            .forEach { details ->
+                val session = details.session
+                val start = Instant.ofEpochMilli(session.startedAt).atZone(zoneId)
+                val end = session.endedAt?.let { Instant.ofEpochMilli(it).atZone(zoneId) }
+                val title = session.title.ifBlank { session.planName.ifBlank { "Treino" } }
+                details.exercises
+                    .sortedBy { it.exercise.exerciseOrder }
+                    .forEach { ex ->
+                        val exName = ex.exercise.exerciseName.ifBlank { "Exercício" }
+                        ex.sets.sortedBy { it.setNumber }.forEachIndexed { idx, set ->
+                            val type = when {
+                                set.isWarmup || set.setType == "warmup" -> "warmup"
+                                set.setType == "drop" -> "dropset"
+                                set.setType == "amrap" || set.setType == "failure" -> "failure"
+                                else -> "normal"
+                            }
+                            rows += listOf(
+                                title,
+                                HEVY_DATE_FMT.format(start),
+                                end?.let { HEVY_DATE_FMT.format(it) } ?: "",
+                                "",
+                                exName,
+                                "",
+                                "",
+                                idx.toString(),
+                                type,
+                                formatDecimal(set.weightKg),
+                                set.reps?.toString() ?: "",
+                                "",
+                                set.durationSeconds?.toString() ?: "",
+                                set.rpe?.let { formatDecimal(it.toDouble()) } ?: "",
+                            )
+                        }
+                    }
+            }
+        return renderCsv(rows, delimiter = ',')
+    }
 
-    /**
-     * Decimal com vírgula e sem zeros à direita (`40.0` → `40`,
-     * `42.5` → `42,5`), independente de `Locale`.
-     */
-    private fun formatDecimal(value: Double): String =
-        String.format(Locale.ROOT, "%.10f", value)
+    private fun renderCsv(rows: List<List<String>>, delimiter: Char): String {
+        val sb = StringBuilder()
+        rows.forEachIndexed { index, row ->
+            if (index > 0) sb.append('\n')
+            sb.append(row.joinToString(delimiter.toString()) { cell(it, delimiter) })
+        }
+        return sb.toString()
+    }
+
+    private fun cell(value: String, delimiter: Char): String {
+        val needsQuote = value.any { it == delimiter || it == '"' || it == '\n' || it == '\r' }
+        if (!needsQuote) return value
+        return "\"" + value.replace("\"", "\"\"") + "\""
+    }
+
+    private fun formatDecimalComma(value: Double?): String {
+        if (value == null) return ""
+        return String.format(Locale.forLanguageTag("pt-BR"), "%.2f", value)
+            .trimEnd('0')
+            .trimEnd(',')
+            .ifEmpty { "0" }
+    }
+
+    private fun formatDecimal(value: Double?): String {
+        if (value == null) return ""
+        return String.format(Locale.ROOT, "%.10f", value)
             .trimEnd('0')
             .trimEnd('.')
-            .replace('.', ',')
+    }
 }

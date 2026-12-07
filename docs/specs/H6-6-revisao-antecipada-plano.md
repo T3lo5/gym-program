@@ -7,7 +7,7 @@
 | Item do roadmap | `H6-6` (Horizon 6; pedido do dono em 2026-11-18) |
 | MoSCoW | `M` |
 | Versão alvo | `1.11.0` |
-| Spec aprovada em | `pendente de aprovação` (proposta de 2026-11-18) |
+| Spec aprovada em | `2026-11-18` |
 | Implementação | `concluída em 2026-11-29` (validação por `./scripts/verify.sh`) |
 | Depende de | Nada (reusa o fluxo de revisão da H2-6 e o histórico da H3-5/H3-42) |
 

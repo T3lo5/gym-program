@@ -592,6 +592,7 @@
     <string name="settings_csv_title">CSV (Strong/Hevy)</string>
     <string name="settings_csv_desc">Exporte seus treinos em um CSV que abre no Excel/Sheets ou importe o CSV exportado pelo Strong ou pelo Hevy. A importação é aditiva: nada do que já existe é apagado.</string>
     <string name="settings_btn_export_csv">Exportar CSV</string>
+    <string name="settings_btn_export_csv_hevy">Exportar CSV (Hevy)</string>
     <string name="settings_btn_exporting_csv">Exportando…</string>
     <string name="settings_btn_import_csv">Importar CSV (Strong/Hevy)</string>
     <string name="settings_btn_importing_csv">Importando…</string>

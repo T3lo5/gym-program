@@ -3393,6 +3393,9 @@ class AppViewModel(
 
     suspend fun exportSessionsCsv(): String = repository.exportSessionsCsv()
 
+    /** H4-7: exporta CSV compatível com import do Hevy/Strong. */
+    suspend fun exportSessionsHevyCsv(): String = repository.exportHevySessionsCsv()
+
     /**
      * Lê o texto do arquivo, detecta o formato só pelo cabeçalho e monta a
      * pré-visualização com contagens — nada é gravado aqui. Formato

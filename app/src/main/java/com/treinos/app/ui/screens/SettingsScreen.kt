@@ -132,6 +132,7 @@ fun SettingsScreen(
     csvImportState: CsvImportState = CsvImportState.Idle,
     csvMessage: String? = null,
     onExportCsv: () -> Unit = {},
+    onExportHevyCsv: () -> Unit = {},
     onImportCsvFileSelected: () -> Unit = {},
     onConfirmCsvImport: () -> Unit = {},
     onCancelCsvImport: () -> Unit = {},
@@ -1265,12 +1266,19 @@ fun SettingsScreen(
                             )
                             BusyButton(
                                 busy = csvImportState is CsvImportState.Importing,
-                                idleText = stringResource(R.string.settings_btn_import_csv),
-                                busyText = stringResource(R.string.settings_btn_importing_csv),
-                                onClick = onImportCsvFileSelected,
+                                idleText = stringResource(R.string.settings_btn_export_csv_hevy),
+                                busyText = stringResource(R.string.settings_btn_exporting_csv),
+                                onClick = onExportHevyCsv,
                                 modifier = Modifier.weight(1f),
                             )
                         }
+                        BusyButton(
+                            busy = csvImportState is CsvImportState.Importing,
+                            idleText = stringResource(R.string.settings_btn_import_csv),
+                            busyText = stringResource(R.string.settings_btn_importing_csv),
+                            onClick = onImportCsvFileSelected,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
 
                         when (val state = csvImportState) {
                             is CsvImportState.Ready -> {

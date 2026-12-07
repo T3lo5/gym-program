@@ -8,6 +8,7 @@ import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import java.time.format.DateTimeFormatterBuilder
 
 /**
  * Parser dos CSVs exportados pelo Strong e pelo Hevy (H4-7).
@@ -123,8 +124,8 @@ object StrongHevyCsvParser {
                     CsvImportFormat.HEVY -> columnOf("description")
                 },
             )
-            val rpe = parseNumber(cell(columnOf("rpe")))?.takeIf { it in 1.0..10.0 }
-            val weightKg = parseNumber(
+            val rpe = parseFlexibleNumber(cell(columnOf("rpe")))?.takeIf { it in 1.0..10.0 }
+            val weightKg = parseFlexibleNumber(
                 cell(
                     when (format) {
                         CsvImportFormat.STRONG -> columnOf("weight")
@@ -133,13 +134,15 @@ object StrongHevyCsvParser {
                 ),
             )?.takeIf { it >= 0.0 }
             val reps = cell(columnOf("reps")).toIntOrNull()?.takeIf { it >= 0 }
-            val durationSeconds = cell(
-                when (format) {
-                    CsvImportFormat.STRONG -> columnOf("seconds")
-                    CsvImportFormat.HEVY -> columnOf("duration_seconds")
-                },
-            ).toLongOrNull()?.takeIf { it >= 0 }
-            val distanceMeters = parseNumber(
+            val durationSeconds = parseDurationSeconds(
+                cell(
+                    when (format) {
+                        CsvImportFormat.STRONG -> columnOf("seconds")
+                        CsvImportFormat.HEVY -> columnOf("duration_seconds")
+                    },
+                ),
+            )?.takeIf { it >= 0 }
+            val distanceMeters = parseFlexibleNumber(
                 cell(
                     when (format) {
                         // Strong e Hevy trazem distância em km; o app guarda metros.
@@ -167,10 +170,11 @@ object StrongHevyCsvParser {
             if (session.durationSeconds == null) {
                 session.durationSeconds = when (format) {
                     CsvImportFormat.STRONG ->
-                        parseDuration(cell(columnOf("workout duration")))
-                    CsvImportFormat.HEVY -> parseHevyInstant(cell(columnOf("end_time")))
-                        ?.takeIf { end -> end.toEpochMilli() > startedAt }
-                        ?.let { end -> (end.toEpochMilli() - startedAt) / 1000L }
+                        parseDurationSeconds(cell(columnOf("workout duration")))
+                    CsvImportFormat.HEVY -> {
+                        val endedAt = parseHevyInstant(cell(columnOf("end_time")))
+                        parseHevyDurationSeconds(Instant.ofEpochMilli(startedAt), endedAt)
+                    }
                 }
             }
             val exercise = session.exercises.getOrPut(csvImportRefTitle(exerciseName)) {
@@ -232,58 +236,108 @@ object StrongHevyCsvParser {
             .recoverCatching { LocalDate.parse(value, BR_DATE_FORMAT) }
             .getOrNull()
 
-    /** Hevy: ISO-8601 com offset (`Z` ou `+00:00`); sem offset, vira hora local. */
+    /** Hevy: ISO-8601 com offset (`Z` ou `+00:00`); sem offset, vira hora local.
+     *  Também aceita o export "humano" do Hevy (ex.: "24 ago 2026, 17:42" em pt/en). */
     private fun parseHevyInstant(value: String): Instant? {
-        if (value.isEmpty()) return null
-        return runCatching { OffsetDateTime.parse(value).toInstant() }
-            .recoverCatching {
-                LocalDateTime.parse(value).atZone(ZoneId.systemDefault()).toInstant()
+        val trimmed = value.trim().removePrefix("\uFEFF")
+        if (trimmed.isEmpty()) return null
+        runCatching { return Instant.parse(trimmed) }
+        runCatching { return OffsetDateTime.parse(trimmed).toInstant() }
+        // Sem offset (export antigo / alguns clientes): interpreta como hora local.
+        runCatching {
+            return LocalDateTime.parse(trimmed, DateTimeFormatter.ISO_LOCAL_DATE_TIME)
+                .atZone(ZoneId.systemDefault()).toInstant()
+        }
+        // Hevy/Strong: "24 ago 2026, 17:42" (locale do aparelho), "Dec 24, 2025, 6:08 PM" (EN)
+        val locales = listOf(Locale.ENGLISH, Locale("pt", "BR"), Locale("es", "ES"), Locale.getDefault(), Locale.ROOT)
+        val patterns = listOf(
+            "d MMM yyyy, HH:mm",
+            "dd MMM yyyy, HH:mm",
+            "d MMM yyyy HH:mm",
+            "dd MMM yyyy HH:mm",
+            "MMM d, yyyy, h:mm a",
+            "MMM dd, yyyy, h:mm a",
+            "MMM d, yyyy h:mm a",
+            "MMM dd, yyyy h:mm a",
+            "d MMM yyyy, h:mm a",
+            "dd MMM yyyy, h:mm a",
+            "yyyy-MM-dd HH:mm:ss",
+            "yyyy-MM-dd HH:mm",
+            "d MMM yyyy, H:mm",
+            "dd MMM yyyy, H:mm",
+        )
+        for (locale in locales) {
+            for (pattern in patterns) {
+                val parsed = runCatching {
+                    DateTimeFormatterBuilder()
+                        .parseCaseInsensitive()
+                        .appendPattern(pattern)
+                        .toFormatter(locale)
+                        .parse(trimmed)
+                        .let { LocalDateTime.from(it).atZone(ZoneId.systemDefault()).toInstant() }
+                }.getOrNull()
+                if (parsed != null) return parsed
             }
-            .getOrNull()
+        }
+        // Fallback: pega só a parte da data antes da vírgula+hora ("24 ago 2026, 17:42" -> "24 ago 2026")
+        val dateOnly = trimmed.substringBefore(",").trim()
+        if (dateOnly != trimmed && dateOnly.isNotEmpty()) {
+            val datePatterns = listOf("d MMM yyyy", "dd MMM yyyy", "MMM d, yyyy", "MMM dd, yyyy", "yyyy-MM-dd")
+            for (locale in locales) {
+                for (pattern in datePatterns) {
+                    val parsed = runCatching {
+                        DateTimeFormatterBuilder()
+                            .parseCaseInsensitive()
+                            .appendPattern(pattern)
+                            .toFormatter(locale)
+                            .parse(dateOnly)
+                            .let { LocalDate.from(it).atStartOfDay(ZoneId.systemDefault()).toInstant() }
+                    }.getOrNull()
+                    if (parsed != null) return parsed
+                }
+            }
+        }
+        return null
     }
 
-    /**
-     * Número com `.` ou `,` decimal. Com os dois presentes, o último é o
-     * decimal (`1.234,5` e `1,234.5` → 1234.5).
-     */
-    private fun parseNumber(value: String): Double? {
+    private fun parseFlexibleNumber(value: String): Double? {
         val trimmed = value.trim()
         if (trimmed.isEmpty()) return null
+        // Normaliza decimal pt-BR (1.234,56 ou 34,5) e ponto en-US.
         val normalized = when {
-            trimmed.contains(',') && trimmed.contains('.') ->
-                if (trimmed.lastIndexOf(',') > trimmed.lastIndexOf('.')) {
-                    trimmed.replace(".", "").replace(',', '.')
-                } else {
-                    trimmed.replace(",", "")
-                }
+            trimmed.contains(',') && trimmed.contains('.') -> {
+                // assume dot thousands, comma decimal (pt-BR) OR vice versa; pick last separator as decimal
+                val lastComma = trimmed.lastIndexOf(',')
+                val lastDot = trimmed.lastIndexOf('.')
+                if (lastComma > lastDot) trimmed.replace(".", "").replace(',', '.')
+                else trimmed.replace(",", "")
+            }
             trimmed.contains(',') -> trimmed.replace(',', '.')
             else -> trimmed
         }
         return normalized.toDoubleOrNull()
     }
 
-    /**
-     * Duração da sessão: número puro em segundos, `H:mm:ss`/`mm:ss` ou o
-     * `1h 2m 3s` do Strong. Ilegível vira `null`.
-     */
-    private fun parseDuration(value: String): Long? {
-        val trimmed = value.trim()
+    private fun parseDurationSeconds(value: String): Long? {
+        val trimmed = value.trim().lowercase(Locale.ROOT)
         if (trimmed.isEmpty()) return null
         trimmed.toLongOrNull()?.let { return it }
-        Regex("^(\\d{1,2}):(\\d{1,2}):(\\d{1,2})$").find(trimmed)?.let { match ->
-            val (hours, minutes, seconds) = match.destructured
-            return hours.toLong() * 3600 + minutes.toLong() * 60 + seconds.toLong()
-        }
-        Regex("^(\\d{1,2}):(\\d{1,2})$").find(trimmed)?.let { match ->
-            val (minutes, seconds) = match.destructured
-            return minutes.toLong() * 60 + seconds.toLong()
-        }
+        val parts = trimmed.split(":").mapNotNull { it.toLongOrNull() }
+        if (parts.size == 3) return parts[0] * 3600 + parts[1] * 60 + parts[2]
+        if (parts.size == 2) return parts[0] * 60 + parts[1]
         var total = 0L
         var found = false
         Regex("(\\d+)\\s*h").find(trimmed)?.let { total += it.groupValues[1].toLong() * 3600; found = true }
         Regex("(\\d+)\\s*m").find(trimmed)?.let { total += it.groupValues[1].toLong() * 60; found = true }
         Regex("(\\d+)\\s*s").find(trimmed)?.let { total += it.groupValues[1].toLong(); found = true }
         return if (found) total else null
+    }
+
+    /** Hevy: duração em segundos inteiros (pode vir "1200" ou "20m"). */
+    private fun parseHevyDurationSeconds(start: Instant, end: Instant?): Long? {
+        if (end == null) return null
+        val sec = java.time.Duration.between(start, end).seconds
+        return if (sec > 0) sec else null
     }
 
     private fun skippedRowWarning(row: CsvImportRow, reason: String): String =
