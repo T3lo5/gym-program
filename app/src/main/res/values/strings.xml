@@ -798,6 +798,10 @@
     <string name="exercise_detail_equipment">Equipamento: %1$s</string>
     <string name="exercise_detail_instructions">Instruções</string>
     <string name="exercise_detail_no_instructions">Sem instruções disponíveis.</string>
+    <string name="exercise_detail_cues">Dicas</string>
+    <string name="exercise_detail_mistakes">Erros comuns</string>
+    <string name="exercise_detail_no_cues">Sem dicas disponíveis.</string>
+    <string name="exercise_detail_no_mistakes">Sem erros comuns registrados.</string>
     <string name="exercise_detail_record_title">Melhor de todos os tempos</string>
     <string name="exercise_detail_record_empty">Sem registro ainda.</string>
     <string name="exercise_detail_record_set_loaded">%1$s × %2$d reps</string>
@@ -808,6 +812,7 @@
     <string name="history_exercise_history_action">Ver histórico</string>
     <string name="a11y_exercise_history_action">Ver histórico do exercício</string>
     <string name="exercise_detail_open_history">Ver histórico completo</string>
+    <string name="exercise_detail_open_alternatives">Ver alternativas</string>
     <string name="exercise_history_pr_title">Melhor marca</string>
     <string name="exercise_history_pr_body">%1$s · %2$s</string>
     <string name="exercise_history_pr_1rm">1RM estimado: %1$s kg</string>

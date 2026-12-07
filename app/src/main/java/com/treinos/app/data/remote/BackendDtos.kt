@@ -466,6 +466,11 @@ data class CatalogExerciseDto(
     val level: String = "",
     val instructions: List<String> = emptyList(),
     val instructionsPt: List<String>? = null,
+    // Dicas/erros comuns (opcionais; catálogo antigo não envia).
+    val cues: List<String> = emptyList(),
+    val mistakes: List<String> = emptyList(),
+    val cuesPt: List<String> = emptyList(),
+    val mistakesPt: List<String> = emptyList(),
     val images: List<String> = emptyList(),
 )
 

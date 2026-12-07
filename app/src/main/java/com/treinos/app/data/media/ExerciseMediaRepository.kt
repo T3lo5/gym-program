@@ -28,6 +28,13 @@ data class ExerciseMedia(
     val instructionsPt: List<String>? = null,
     /** Frames de execução (1..N). Quando >1, o detalhe anima como demo. */
     val imageUrls: List<String> = emptyList(),
+    /** Dicas de execução (catálogo). Vazio quando a fonte não traz. */
+    val cues: List<String> = emptyList(),
+    /** Erros comuns (catálogo). Vazio quando a fonte não traz. */
+    val mistakes: List<String> = emptyList(),
+    /** Dicas/erros em PT (catálogo). Vazio quando não há tradução. */
+    val cuesPt: List<String> = emptyList(),
+    val mistakesPt: List<String> = emptyList(),
 ) {
     val frames: List<String>
         get() = imageUrls.ifEmpty { listOfNotNull(imageUrl) }
@@ -45,10 +52,14 @@ fun ExerciseMedia.resolvedFor(language: String?): ExerciseMedia {
     if (language != LANGUAGE_CONTENT_PT) return this
     val ptName = namePt?.takeIf { it.isNotBlank() }
     val ptInstructions = instructionsPt?.takeIf { it.isNotEmpty() }
-    if (ptName == null && ptInstructions == null) return this
+    val ptCues = cuesPt?.takeIf { it.isNotEmpty() }
+    val ptMistakes = mistakesPt?.takeIf { it.isNotEmpty() }
+    if (ptName == null && ptInstructions == null && ptCues == null && ptMistakes == null) return this
     return copy(
         name = ptName ?: name,
         instructions = ptInstructions ?: instructions,
+        cues = ptCues ?: cues,
+        mistakes = ptMistakes ?: mistakes,
     )
 }
 
@@ -69,6 +80,11 @@ private data class CachedExercise(
     // H3-36: cache guarda EN + PT; cache antigo sem os campos decodifica null.
     val namePt: String? = null,
     val instructionsPt: List<String>? = null,
+    // Campos aditivos de execução (GymMane-like). Cache antigo sem eles = vazio.
+    val cues: List<String> = emptyList(),
+    val mistakes: List<String> = emptyList(),
+    val cuesPt: List<String> = emptyList(),
+    val mistakesPt: List<String> = emptyList(),
 )
 
 /**
@@ -96,6 +112,10 @@ private data class SwapExerciseDto(
     val instructions: List<String> = emptyList(),
     val instructionsPt: List<String> = emptyList(),
     val images: List<String> = emptyList(),
+    val cues: List<String> = emptyList(),
+    val mistakes: List<String> = emptyList(),
+    val cuesPt: List<String> = emptyList(),
+    val mistakesPt: List<String> = emptyList(),
 )
 
 class ExerciseMediaRepository(
@@ -157,6 +177,10 @@ class ExerciseMediaRepository(
                     instructionsPt = exercise.instructionsPt.takeIf { it.isNotEmpty() },
                     imageUrl = frames.firstOrNull(),
                     imageUrls = frames,
+                    cues = exercise.cues,
+                    mistakes = exercise.mistakes,
+                    cuesPt = exercise.cuesPt.takeIf { it.isNotEmpty() } ?: emptyList(),
+                    mistakesPt = exercise.mistakesPt.takeIf { it.isNotEmpty() } ?: emptyList(),
                 )
             }.toMap()
         }
@@ -255,6 +279,10 @@ class ExerciseMediaRepository(
                 imageUrls = frames,
                 namePt = exercise.namePt,
                 instructionsPt = exercise.instructionsPt,
+                cues = exercise.cues,
+                mistakes = exercise.mistakes,
+                cuesPt = exercise.cuesPt ?: emptyList(),
+                mistakesPt = exercise.mistakesPt ?: emptyList(),
             )
         }
     }
@@ -279,6 +307,10 @@ class ExerciseMediaRepository(
                     imageUrls = frames,
                     namePt = ex.namePt,
                     instructionsPt = ex.instructionsPt,
+                    cues = ex.cues,
+                    mistakes = ex.mistakes,
+                    cuesPt = ex.cuesPt,
+                    mistakesPt = ex.mistakesPt,
                 )
             }
         }.getOrNull()
@@ -309,6 +341,8 @@ class ExerciseMediaRepository(
                     // (H3-37) não exige refetch do backend.
                     namePt = media.namePt,
                     instructionsPt = media.instructionsPt,
+                    cues = media.cues,
+                    mistakes = media.mistakes,
                 )
             }
             val cached = CachedCatalog(fetchedAt = System.currentTimeMillis(), exercises = exercises)
