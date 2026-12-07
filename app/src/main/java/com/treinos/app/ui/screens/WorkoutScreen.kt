@@ -3,6 +3,8 @@ package com.treinos.app.ui.screens
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -1366,7 +1368,8 @@ private fun ExerciseCard(
                             imageUrl = media?.imageUrl,
                             exerciseName = name,
                             contentDescription = decorativeContentDescription(),
-                            size = 80.dp,
+                            size = 56.dp,
+                            modifier = Modifier.clip(RoundedCornerShape(10.dp)),
                         )
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
