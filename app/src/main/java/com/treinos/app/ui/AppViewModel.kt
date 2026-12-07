@@ -1,6 +1,7 @@
 package com.treinos.app.ui
 
 import android.content.Context
+import android.os.Build
 import android.content.Intent
 import android.net.Uri
 import android.util.Log
@@ -3809,11 +3810,26 @@ class AppViewModel(
                         release,
                         note = context.getString(R.string.settings_update_started),
                     )
+                    // Android 8+: precisa de "Instalar apps desconhecidos" para esta origem.
+                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O &&
+                        !context.packageManager.canRequestPackageInstalls()
+                    ) {
+                        _updateState.value = UpdateState.Failed(
+                            context.getString(R.string.settings_update_error_install_permission),
+                        )
+                        val intent = Intent(
+                            android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                            android.net.Uri.parse("package:${context.packageName}"),
+                        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        runCatching { context.startActivity(intent) }
+                        return@launch
+                    }
                     try {
                         context.startActivity(updateInstaller.installIntent(file))
-                    } catch (_: Exception) {
+                    } catch (e: Exception) {
                         _updateState.value = UpdateState.Failed(
-                            context.getString(R.string.settings_update_error_installer),
+                            e.message?.takeIf { it.isNotBlank() }
+                                ?: context.getString(R.string.settings_update_error_installer),
                         )
                     }
                 },

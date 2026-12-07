@@ -55,12 +55,13 @@ class UpdateInstaller(
             "${context.packageName}.fileprovider",
             file,
         )
-        return Intent(Intent.ACTION_VIEW)
-            .setDataAndType(uri, "application/vnd.android.package-archive")
-            .addFlags(
-                Intent.FLAG_GRANT_READ_URI_PERMISSION or
-                    Intent.FLAG_ACTIVITY_NEW_TASK,
-            )
+        return Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, "application/vnd.android.package-archive")
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            // Evita "não foi possível abrir": alguns instaladores exigem o grant explícito.
+            clipData = android.content.ClipData.newRawUri("apk", uri)
+        }
     }
 
     private fun apkFile(): File = File(File(context.cacheDir, "updater"), "treinos.apk")

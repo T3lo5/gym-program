@@ -613,7 +613,8 @@
     <string name="settings_update_uptodate">Você já está na versão mais recente.</string>
     <string name="settings_update_error_check">Não foi possível verificar (sem rede ou limite da API do GitHub).</string>
     <string name="settings_update_error_download">Falha ao baixar a atualização: %1$s</string>
-    <string name="settings_update_error_installer">Não foi possível abrir o instalador do sistema.</string>
+    <string name="settings_update_error_installer">Não foi possível abrir o instalador do sistema (%1$s).</string>
+    <string name="settings_update_error_install_permission">Permita “Instalar apps desconhecidos” para o Treinos e toque em Baixar novamente.</string>
 
     <!-- H3-52: i18n das strings restantes -->
     <string name="common_close">Fechar</string>
