@@ -782,6 +782,10 @@
     <string name="exercise_detail_equipment">Equipment: %1$s</string>
     <string name="exercise_detail_instructions">Instructions</string>
     <string name="exercise_detail_no_instructions">No instructions available.</string>
+    <string name="exercise_detail_cues">Cues</string>
+    <string name="exercise_detail_mistakes">Common mistakes</string>
+    <string name="exercise_detail_no_cues">No cues available.</string>
+    <string name="exercise_detail_no_mistakes">No common mistakes listed.</string>
     <string name="exercise_detail_record_title">All-time best</string>
     <string name="exercise_detail_record_empty">No record yet.</string>
     <string name="exercise_detail_record_set_loaded">%1$s × %2$d reps</string>

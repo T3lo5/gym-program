@@ -248,6 +248,35 @@ fun ExerciseDetailSheet(
                     )
                 }
             }
+
+            val cues = media?.cues.orEmpty()
+            if (cues.isNotEmpty()) {
+                Text(
+                    text = stringResource(R.string.exercise_detail_cues),
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                cues.forEach { cue ->
+                    Text(
+                        text = "• $cue",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+            }
+
+            val mistakes = media?.mistakes.orEmpty()
+            if (mistakes.isNotEmpty()) {
+                Text(
+                    text = stringResource(R.string.exercise_detail_mistakes),
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                mistakes.forEach { mistake ->
+                    Text(
+                        text = "• $mistake",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
         }
     }
 }
