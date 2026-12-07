@@ -49,18 +49,114 @@ const val LANGUAGE_CONTENT_PT = "pt"
  * campo, porque o fork pode trazer nome sem passos. Pura: testável em JVM.
  */
 fun ExerciseMedia.resolvedFor(language: String?): ExerciseMedia {
-    if (language != LANGUAGE_CONTENT_PT) return this
-    val ptName = namePt?.takeIf { it.isNotBlank() }
-    val ptInstructions = instructionsPt?.takeIf { it.isNotEmpty() }
-    val ptCues = cuesPt?.takeIf { it.isNotEmpty() }
-    val ptMistakes = mistakesPt?.takeIf { it.isNotEmpty() }
-    if (ptName == null && ptInstructions == null && ptCues == null && ptMistakes == null) return this
+    val base = if (language != LANGUAGE_CONTENT_PT) this else {
+        val ptName = namePt?.takeIf { it.isNotBlank() }
+        val ptInstructions = instructionsPt?.takeIf { it.isNotEmpty() }
+        val ptCues = cuesPt?.takeIf { it.isNotEmpty() }
+        val ptMistakes = mistakesPt?.takeIf { it.isNotEmpty() }
+        if (ptName == null && ptInstructions == null && ptCues == null && ptMistakes == null) this
+        else copy(
+            name = ptName ?: name,
+            instructions = ptInstructions ?: instructions,
+            cues = ptCues ?: cues,
+            mistakes = ptMistakes ?: mistakes,
+        )
+    }
+    return base.withFallbacks()
+}
+
+internal fun ExerciseMedia.withFallbacks(): ExerciseMedia {
+    if (cues.isNotEmpty() && mistakes.isNotEmpty()) return this
+    val fb = fallbackCuesAndMistakes(this)
     return copy(
-        name = ptName ?: name,
-        instructions = ptInstructions ?: instructions,
-        cues = ptCues ?: cues,
-        mistakes = ptMistakes ?: mistakes,
+        cues = cues.ifEmpty { fb.first },
+        mistakes = mistakes.ifEmpty { fb.second },
     )
+}
+
+internal fun fallbackCuesAndMistakes(media: ExerciseMedia): Pair<List<String>, List<String>> {
+    val name = media.name.lowercase()
+    val muscles = media.primaryMuscles.map { it.lowercase() }
+    val eq = (media.equipment ?: "").lowercase()
+    val isMachine = eq.contains("machine") || eq.contains("máquina") || eq.contains("maquina") ||
+        eq.contains("cable") || eq.contains("cabo") || eq.contains("polia") || eq.contains("lever")
+    val isBody = eq.contains("body") || eq.contains("peso do corpo") || eq == "other" || eq.isBlank()
+    val cues = mutableListOf<String>()
+    val mistakes = mutableListOf<String>()
+    fun add(c: String, m: String) { if (c !in cues) cues.add(c); if (m !in mistakes) mistakes.add(m) }
+
+    add("Controle a descida e mantenha tensão no músculo-alvo.", "Usar impulso/balanço pra tirar carga do músculo.")
+    add("Respire: solte o ar no esforço, inspire no retorno.", "Prender a respiração o movimento todo.")
+
+    val core = muscles.any { it in listOf("abdominals","lower back") } ||
+        listOf("crunch","abdom","plank","prancha","sit-up","sit up","twist","rollout","dead bug","hollow","woodchop").any { name.contains(it) }
+    val lower = muscles.any { it in listOf("quadriceps","hamstrings","glutes","calves","adductors","abductors") } ||
+        listOf("squat","agach","lunge","afundo","leg press","leg curl","leg extension","deadlift","terra","stiff","hip thrust","glute","panturr","calf","step up","step-up","hack squat").any { name.contains(it) }
+    val pushUpper = muscles.any { it in listOf("chest","shoulders","triceps") } ||
+        listOf("press","supino","push","fly","crucifixo","tricep","extensão de tríceps","kickback","dip","mergulho","develop","desenvolvimento","elevação lateral","lateral raise","pec deck","chest fly").any { name.contains(it) }
+    val pullUpper = muscles.any { it in listOf("lats","middle back","traps","biceps","forearms") } ||
+        listOf("row","remada","pull","pux","curl","rosca","chin","face pull","pulldown","pullover","lat ").any { name.contains(it) }
+
+    when {
+        listOf("squat","agach").any { name.contains(it) } -> {
+            add("Joelhos acompanham a ponta do pé; peito aberto.", "Deixar joelhos colapsarem pra dentro.")
+            add("Desça até amplitude confortável com calcanhar no chão.", "Tirar calcanhar do chão ou encurtar a amplitude.")
+        }
+        listOf("deadlift","terra","stiff","rdl","romanian").any { name.contains(it) } -> {
+            add("Coluna neutra, barra perto do corpo.", "Arredondar a lombar.")
+            add("Quadril manda o movimento; trave o core.", "Puxar com os braços em vez do quadril.")
+        }
+        listOf("bench","supino").any { name.contains(it) } -> {
+            add("Escápulas retraídas e pés firmes no chão.", "Tirar os ombros do banco.")
+            add("Cotovelos ~45° do tronco, punhos neutros.", "Abrir cotovelos a 90° forçando o ombro.")
+        }
+        listOf("row","remada").any { name.contains(it) } -> {
+            add("Puxe o cotovelo pra trás, aperte a escápula.", "Encolher ombros e puxar com bíceps.")
+            add("Tronco firme, sem roubar com lombar.", "Balançar o tronco pra subir a carga.")
+        }
+        listOf("overhead press","desenvolvimento","military press","shoulder press","arnold").any { name.contains(it) } -> {
+            add("Core travado, costelas fechadas, glúteo ativo.", "Arquear a lombar pra empurrar.")
+            add("Cotovelos sob a carga, trajetória perto do rosto.", "Abrir cotovelos demais pra trás.")
+        }
+        listOf("lateral raise","elevação lateral","elevação lateral","side lateral").any { name.contains(it) } -> {
+            add("Cotovelos levemente flexionados, suba até a linha do ombro.", "Subir acima do ombro com trapézio dominando.")
+            add("Controle na descida, sem balançar.", "Usar impulso do corpo.")
+        }
+        listOf("curl","rosca").any { name.contains(it) } -> {
+            add("Cotovelos fixos ao lado do corpo.", "Balançar o corpo pra subir o peso.")
+            add("Amplitude completa, sem soltar no topo.", "Cortar a amplitude.")
+        }
+        listOf("tricep","extensão","extensao","pushdown","skull","kickback").any { name.contains(it) } -> {
+            add("Cotovelos firmes, só o antebraço mexe.", "Abrir cotovelos no esforço.")
+            add("Estenda por completo sem travar com força.", "Encurtar o movimento.")
+        }
+        listOf("pull-up","pullup","chin-up","chinup","pulldown","puxada").any { name.contains(it) } -> {
+            add("Depressa a escápula antes de puxar.", "Puxar só com bíceps e ombro elevado.")
+            add("Peito em direção à barra, controle na subida.", "Usar balanço/kipping sem intenção.")
+        }
+        core -> {
+            add("Lombar neutra, costelas pra baixo.", "Puxar o pescoço com as mãos.")
+            add("Exale no esforço, mantenha o core ativo.", "Fazer rápido perdendo a contração.")
+        }
+        lower -> {
+            add("Joelho alinhado com o pé, movimento controlado.", "Deixar o joelho cair pra dentro.")
+            add("Amplitude completa sem dor articular.", "Usar carga que encurta a amplitude.")
+        }
+        pushUpper -> {
+            add("Escápulas estáveis e ombros longe da orelha.", "Deixar ombro subir/avançar.")
+            add("Controle na descida, amplitude confortável.", "Explodir sem controle e perder posição.")
+        }
+        pullUpper -> {
+            add("Inicie pela escápula, termine com aperto nas costas.", "Encolher ombro e roubar com balanço.")
+            add("Controle a volta, mantenha o tronco firme.", "Deixar o peso puxar seu ombro pra frente.")
+        }
+        else -> {
+            add("Mantenha postura neutra e movimento controlado.", "Sacrificar técnica por carga.")
+        }
+    }
+    if (isMachine) add("Ajuste o banco/apoio antes de carregar.", "Usar ajuste errado e forçar a articulação.")
+    if (isBody && !isMachine) add("Use amplitude total que você controla.", "Cortar reps por pressa.")
+    return cues.take(4) to mistakes.take(4)
 }
 
 @Serializable
