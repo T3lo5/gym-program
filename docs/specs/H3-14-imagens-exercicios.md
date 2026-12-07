@@ -7,7 +7,7 @@
 | Item do roadmap | `H3-14` |
 | MoSCoW | `C` |
 | Spec aprovada em | `2026-11-06` (aprovada pelo usuário no chat) |
-| Implementação | `em andamento` |
+| Implementação | `concluída` |
 | Depende de | H1-3 (imagens dos exercícios — catálogo e media já existem), H3-11 (geração híbrida por sessão) |
 
 ## Objetivo

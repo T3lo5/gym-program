@@ -20,7 +20,12 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -33,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import coil.compose.SubcomposeAsyncImage
 import coil.request.ImageRequest
 import com.treinos.app.data.media.ExerciseMedia
+import com.treinos.app.data.media.resolveImageUrls
 import com.treinos.app.R
 import com.treinos.app.ui.TreinosSpacing
 import com.treinos.app.ui.equipmentLabel
@@ -82,18 +88,30 @@ fun ExerciseDetailSheet(
                 }
             }
 
-            val imageUrl = media?.imageUrl
+            val frames = remember(media?.id, media?.imageUrls, media?.imageUrl) {
+                media?.resolveImageUrls().orEmpty()
+            }
             val imageModifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(1f)
                 .clip(MaterialTheme.shapes.small)
-            if (imageUrl.isNullOrBlank()) {
+            if (frames.isEmpty()) {
                 ExerciseImageFallback(
                     exerciseName = media?.name.orEmpty(),
                     size = 240.dp,
                     modifier = imageModifier,
                 )
             } else {
+                var frameIndex by remember(frames) { mutableIntStateOf(0) }
+                LaunchedEffect(frames) {
+                    frameIndex = 0
+                    if (frames.size <= 1) return@LaunchedEffect
+                    while (true) {
+                        delay(1200)
+                        frameIndex = (frameIndex + 1) % frames.size
+                    }
+                }
+                val imageUrl = frames[frameIndex]
                 val context = LocalContext.current
                 val request = remember(imageUrl) {
                     ImageRequest.Builder(context)

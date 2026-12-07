@@ -26,7 +26,12 @@ data class ExerciseMedia(
     // usa o EN canônico (nunca inventar).
     val namePt: String? = null,
     val instructionsPt: List<String>? = null,
-)
+    /** Frames de execução (1..N). Quando >1, o detalhe anima como demo. */
+    val imageUrls: List<String> = emptyList(),
+) {
+    val frames: List<String>
+        get() = imageUrls.ifEmpty { listOfNotNull(imageUrl) }
+}
 
 /** Idiomas de conteúdo (H3-36); a preferência do app defaulta "pt". */
 const val LANGUAGE_CONTENT_PT = "pt"
@@ -139,6 +144,7 @@ class ExerciseMediaRepository(
                 val id = exercise.id.trim()
                 val name = exercise.name.trim()
                 if (id.isEmpty() || name.isEmpty()) return@mapNotNull null
+                val frames = imageUrlsFor(exercise.images)
                 id to ExerciseMedia(
                     id = id,
                     name = name,
@@ -149,25 +155,12 @@ class ExerciseMediaRepository(
                     equipment = exercise.equipment.trim(),
                     instructions = exercise.instructions,
                     instructionsPt = exercise.instructionsPt.takeIf { it.isNotEmpty() },
-                    imageUrl = imageUrlFor(exercise.images),
+                    imageUrl = frames.firstOrNull(),
+                    imageUrls = frames,
                 )
             }.toMap()
         }
 
-        /**
-         * Monta a URL da primeira imagem, codificando cada segmento do path
-         * (H3-24: espaço/acento não podem quebrar a URL; segmentos limpos saem
-         * iguais). Pura: resolve sem instância e sem Android.
-         */
-        fun imageUrlFor(images: List<String>): String? {
-            val first = images.firstOrNull() ?: return null
-            if (first.isBlank()) return null
-            val path = first.replace("\\", "/")
-            val encoded = path
-                .split('/')
-                .joinToString("/") { segment -> encodeSegment(segment) }
-            return IMAGE_BASE_URL + encoded
-        }
 
         private fun encodeSegment(segment: String): String =
             URLEncoder.encode(segment, Charsets.UTF_8.name()).replace("+", "%20")
@@ -177,6 +170,17 @@ class ExerciseMediaRepository(
          * vencem; resposta vazia ou falha de rede mantém o cache existente; sem
          * nenhuma das duas, o mapa fica vazio e a mídia do plano cobre na UI.
          */
+        private fun encodePath(path: String): String = path
+            .split('/')
+            .joinToString("/") { segment -> URLEncoder.encode(segment, Charsets.UTF_8.name()).replace("+", "%20") }
+
+        internal fun imageUrlsFor(images: List<String>): List<String> = images
+            .map { it.trim().replace("\\", "/") }
+            .filter { it.isNotEmpty() }
+            .map { path -> IMAGE_BASE_URL + encodePath(path) }
+
+        internal fun imageUrlFor(images: List<String>): String? = imageUrlsFor(images).firstOrNull()
+
         internal fun mergeCatalog(
             cached: Map<String, ExerciseMedia>?,
             fetched: Map<String, ExerciseMedia>?,
@@ -240,14 +244,15 @@ class ExerciseMediaRepository(
         // cache anterior em vez de substituí-lo (ou gravá-lo) por vazio.
         if (exercises.isEmpty()) return null
         return exercises.associate { exercise ->
-            val imageUrl = imageUrlFor(exercise.images)
+            val frames = imageUrlsFor(exercise.images)
             exercise.id to ExerciseMedia(
                 id = exercise.id,
                 name = exercise.name,
                 primaryMuscles = exercise.primaryMuscles,
                 equipment = exercise.equipment,
                 instructions = exercise.instructions,
-                imageUrl = imageUrl,
+                imageUrl = frames.firstOrNull(),
+                imageUrls = frames,
                 namePt = exercise.namePt,
                 instructionsPt = exercise.instructionsPt,
             )
@@ -263,13 +268,15 @@ class ExerciseMediaRepository(
             val raw = cacheFile.readText()
             val cached = json.decodeFromString<CachedCatalog>(raw)
             cached.exercises.associate { ex ->
+                val frames = imageUrlsFor(ex.images)
                 ex.id to ExerciseMedia(
                     id = ex.id,
                     name = ex.name,
                     primaryMuscles = ex.primaryMuscles,
                     equipment = ex.equipment,
                     instructions = ex.instructions,
-                    imageUrl = imageUrlFor(ex.images),
+                    imageUrl = frames.firstOrNull(),
+                    imageUrls = frames,
                     namePt = ex.namePt,
                     instructionsPt = ex.instructionsPt,
                 )
@@ -297,7 +304,7 @@ class ExerciseMediaRepository(
                     primaryMuscles = media.primaryMuscles,
                     equipment = media.equipment,
                     instructions = media.instructions,
-                    images = imagesFromUrl(media.imageUrl),
+                    images = rawImagePathsFromUrls(media.resolveImageUrls()),
                     // EN + PT vão juntos para o cache: trocar a preferência
                     // (H3-37) não exige refetch do backend.
                     namePt = media.namePt,
@@ -319,6 +326,13 @@ class ExerciseMediaRepository(
     private fun imagesFromUrl(url: String?): List<String> =
         rawImagePathFromUrl(url)?.let { listOf(it) } ?: emptyList()
 }
+
+
+internal fun ExerciseMedia.resolveImageUrls(): List<String> =
+    imageUrls.ifEmpty { imageUrl?.let { listOf(it) } ?: emptyList() }
+
+internal fun rawImagePathsFromUrls(urls: List<String>): List<String> =
+    urls.mapNotNull(::rawImagePathFromUrl)
 
 /**
  * Reconstrói o path cru do catálogo a partir da URL absoluta (o inverso de
