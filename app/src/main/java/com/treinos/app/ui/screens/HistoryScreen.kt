@@ -1191,13 +1191,13 @@ private fun SessionCard(
                             ) {
                                 ExerciseImage(
                                     imageUrl = exerciseMedia[exercise.exercise.exerciseId]?.imageUrl,
-                                    exerciseName = exercise.exercise.exerciseName.ifBlank { exercise.exercise.exerciseId },
+                                    exerciseName = displayExerciseName(exercise.exercise.exerciseId, exercise.exercise.exerciseName),
                                     contentDescription = decorativeContentDescription(),
                                     size = 48.dp,
                                 )
                                 Column {
                                     Text(
-                                        text = exercise.exercise.exerciseName.ifBlank { exercise.exercise.exerciseId },
+                                        text = displayExerciseName(exercise.exercise.exerciseId, exercise.exercise.exerciseName),
                                         style = MaterialTheme.typography.bodyMedium,
                                         fontWeight = FontWeight.Medium,
                                     )
@@ -1296,7 +1296,7 @@ private fun SessionCard(
     editTarget?.let { (exercise, set) ->
         SetEditDialog(
             key = "history-edit-${set.id}",
-            title = stringResource(R.string.workout_set_edit_title, set.setNumber, exercise.exercise.exerciseName),
+            title = stringResource(R.string.workout_set_edit_title, set.setNumber, displayExerciseName(exercise.exercise.exerciseId, exercise.exercise.exerciseName)),
             helper = stringResource(R.string.workout_set_dialog_edit_helper),
             suggestion = null,
             initialReps = set.reps?.toString().orEmpty(),
@@ -1361,7 +1361,7 @@ private fun buildWorkoutShareText(session: SessionWithExercises): String {
     }
     sb.appendLine()
     session.exercises.sortedBy { it.exercise.exerciseOrder }.forEach { ex ->
-        val name = ex.exercise.exerciseName.ifBlank { "Exercício" }
+        val name = displayExerciseName(ex.exercise.exerciseId, ex.exercise.exerciseName)
         val sets = ex.sets.sortedBy { it.setNumber }
         if (sets.isEmpty()) {
             sb.appendLine("- $name: sem séries")
