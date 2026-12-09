@@ -88,6 +88,7 @@ import com.treinos.app.ui.components.MAX_DRAWN_POINTS
 import com.treinos.app.ui.components.MetricCard
 import com.treinos.app.ui.components.ProgressBarChart
 import com.treinos.app.ui.components.ProgressLineChart
+import com.treinos.app.ui.displayExerciseName
 import com.treinos.app.ui.components.ScreenTopBar
 import com.treinos.app.ui.components.SectionTitle
 import com.treinos.app.ui.components.SetEditDialog
