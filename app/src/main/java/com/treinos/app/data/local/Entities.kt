@@ -8,6 +8,8 @@ import androidx.room.PrimaryKey
 
 /** `source` de uma sessão registrada avulsa, sem plano nem dia (H2-5). */
 const val MANUAL_SESSION_SOURCE = "manual"
+/** H9-1: fonte de sessão cardio registrada manualmente (corrida/natação). */
+const val MANUAL_CARDIO_SOURCE = "manual_cardio"
 
 @Entity(tableName = "workout_plans")
 data class WorkoutPlanEntity(

@@ -1,5 +1,6 @@
 package com.treinos.app.ui
 
+import com.treinos.app.data.local.MANUAL_CARDIO_SOURCE
 import com.treinos.app.data.local.MANUAL_SESSION_SOURCE
 import com.treinos.app.data.local.WorkoutSessionEntity
 import kotlinx.serialization.KSerializer
@@ -96,7 +97,8 @@ private const val FUTURE_TOLERANCE_MILLIS = 5 * 60_000L
 
 private val draftDateFormatter = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm")
 
-fun WorkoutSessionEntity.isManualActivity(): Boolean = source == MANUAL_SESSION_SOURCE
+fun WorkoutSessionEntity.isManualActivity(): Boolean =
+    (source == MANUAL_SESSION_SOURCE || source == MANUAL_CARDIO_SOURCE) && planId == 0L && dayId == 0L
 
 /** Título efetivo: o informado ou o default da modalidade (regra 2). */
 fun activityTitle(modality: ActivityModality, title: String): String {
@@ -118,8 +120,8 @@ fun validateActivityLog(
 
     input.distanceMeters?.let { distance ->
         when {
-            !distance.isFinite() -> errors[ActivityLogField.Distance] = "Distância inválida."
-            distance < 0.0 -> errors[ActivityLogField.Distance] = "A distância não pode ser negativa."
+            !distance.isFinite() || distance <= 0.0 ->
+                errors[ActivityLogField.Distance] = "A distância deve ser maior que zero."
             distance > MAX_DISTANCE_METERS ->
                 errors[ActivityLogField.Distance] = "A distância máxima registrada é 100.000 m."
         }
@@ -279,6 +281,7 @@ fun ActivityLogInput.toManualSession(id: Long = 0L): WorkoutSessionEntity {
     val effectiveTitle = activityTitle(modality, title)
     val durationSeconds = durationMinutes.toLong() * 60L
     val isSwim = modality == ActivityModality.SWIM
+    val isCardio = modality == ActivityModality.RUN || modality == ActivityModality.SWIM
     return WorkoutSessionEntity(
         id = id,
         planId = 0L,
@@ -291,7 +294,7 @@ fun ActivityLogInput.toManualSession(id: Long = 0L): WorkoutSessionEntity {
         totalDurationSeconds = durationSeconds,
         notes = notes,
         modality = modality.storageValue,
-        source = MANUAL_SESSION_SOURCE,
+        source = if (isCardio) MANUAL_CARDIO_SOURCE else MANUAL_SESSION_SOURCE,
         title = effectiveTitle,
         totalDistanceMeters = distanceMeters?.takeIf { it > 0.0 },
         poolLengthMeters = if (isSwim) poolLengthMeters else null,

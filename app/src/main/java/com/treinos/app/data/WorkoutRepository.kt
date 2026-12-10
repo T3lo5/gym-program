@@ -2,6 +2,7 @@ package com.treinos.app.data
 
 import com.treinos.app.data.local.ExerciseUsageEvent
 import com.treinos.app.data.local.BodyMeasurementEntity
+import com.treinos.app.data.local.MANUAL_CARDIO_SOURCE
 import com.treinos.app.data.local.MANUAL_SESSION_SOURCE
 import com.treinos.app.data.local.SET_TYPE_NORMAL
 import com.treinos.app.data.local.SET_TYPE_WARMUP
@@ -1021,7 +1022,7 @@ open class WorkoutRepository(
     suspend fun updateActivity(session: WorkoutSessionEntity) = withContext(Dispatchers.IO) {
         val existing = dao.getSession(session.id)
             ?: error("Registro não encontrado no aparelho.")
-        require(existing.source == MANUAL_SESSION_SOURCE) {
+        require(existing.source == MANUAL_SESSION_SOURCE || existing.source == MANUAL_CARDIO_SOURCE) {
             "Só é possível editar um registro manual."
         }
         dao.updateSession(session)
@@ -1029,7 +1030,7 @@ open class WorkoutRepository(
 
     suspend fun deleteActivity(sessionId: Long) = withContext(Dispatchers.IO) {
         val existing = dao.getSession(sessionId) ?: return@withContext
-        require(existing.source == MANUAL_SESSION_SOURCE) {
+        require(existing.source == MANUAL_SESSION_SOURCE || existing.source == MANUAL_CARDIO_SOURCE) {
             "Só é possível excluir um registro manual."
         }
         dao.deleteSession(sessionId)
@@ -1038,9 +1039,46 @@ open class WorkoutRepository(
     suspend fun lastManualSession(modality: String): WorkoutSessionEntity? =
         withContext(Dispatchers.IO) {
             dao.getAllSessionEntities().firstOrNull {
-                it.source == MANUAL_SESSION_SOURCE && it.modality == modality
+                (it.source == MANUAL_SESSION_SOURCE || it.source == MANUAL_CARDIO_SOURCE) && it.modality == modality
             }
         }
+
+    /** H9-1: cria uma sessão manual de cardio (corrida/natação). */
+    suspend fun createManualCardioSession(session: WorkoutSessionEntity): Long = withContext(Dispatchers.IO) {
+        require(session.planId == 0L && session.dayId == 0L) { "Sessão manual não pode ter plano/dia." }
+        require(session.source == MANUAL_CARDIO_SOURCE) { "Source inválido para sessão manual de cardio." }
+        dao.insertSession(
+            session.copy(
+                id = 0L,
+                planId = 0L,
+                dayId = 0L,
+                planName = "",
+                status = "completed",
+                source = MANUAL_CARDIO_SOURCE,
+            )
+        )
+    }
+
+    /** H9-1: atualiza uma sessão manual existente; preserva id/source/status. */
+    suspend fun updateManualCardioSession(sessionId: Long, updated: WorkoutSessionEntity) = withContext(Dispatchers.IO) {
+        val existing = dao.getSession(sessionId) ?: throw IllegalArgumentException("Sessão não encontrada.")
+        require(existing.source == MANUAL_CARDIO_SOURCE || existing.source == MANUAL_SESSION_SOURCE) {
+            "Só é possível editar um registro manual."
+        }
+        require(existing.planId == 0L && existing.dayId == 0L) { "Sessão manual não pode ter plano/dia." }
+        dao.insertSession(
+            updated.copy(
+                id = existing.id,
+                planId = 0L,
+                dayId = 0L,
+                planName = "",
+                status = "completed",
+                source = existing.source,
+            )
+        )
+    }
+
+    suspend fun lastManualSessionByModality(modality: String): WorkoutSessionEntity? = lastManualSession(modality)
 
     // ---------------- Sincronização manual ----------------
 
