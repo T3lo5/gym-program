@@ -110,6 +110,21 @@ class AppPreferences private constructor(
             prefs.edit().putStringSet(KEY_LAST_SYNCED_SESSION_IDS, value).apply()
         }
 
+    // -- Health Connect (H8-2) --
+
+    /** Epoch millis da última sync de leitura (peso/passos) do Health Connect. */
+    var lastHealthSyncAtMillis: Long
+        get() = prefs.getLong(KEY_LAST_HEALTH_SYNC_AT, 0L)
+        set(value) { prefs.edit().putLong(KEY_LAST_HEALTH_SYNC_AT, value).apply() }
+
+    /** Resumo legível da última sync ("2 pesos, 1500 passos"). */
+    var lastHealthSyncSummary: String?
+        get() = prefs.getString(KEY_LAST_HEALTH_SYNC_SUMMARY, null)
+        set(value) {
+            if (value == null) prefs.edit().remove(KEY_LAST_HEALTH_SYNC_SUMMARY).apply()
+            else prefs.edit().putString(KEY_LAST_HEALTH_SYNC_SUMMARY, value).apply()
+        }
+
     override var bodyWeightKg: Double?
         get() = if (prefs.contains(KEY_BODY_WEIGHT_KG)) prefs.getFloat(KEY_BODY_WEIGHT_KG, 0f).toDouble() else null
         set(value) {
@@ -496,6 +511,8 @@ class AppPreferences private constructor(
         private const val KEY_SYNC_CURSOR = "sync_cursor"
         private const val KEY_LAST_SYNCED_PLAN_IDS = "last_synced_plan_ids"
         private const val KEY_LAST_SYNCED_SESSION_IDS = "last_synced_session_ids"
+        private const val KEY_LAST_HEALTH_SYNC_AT = "last_health_sync_at"
+        private const val KEY_LAST_HEALTH_SYNC_SUMMARY = "last_health_sync_summary"
         private const val KEY_LANGUAGE = "language"
         private const val KEY_REST_DEADLINE_AT = "rest_deadline_at"
         private const val KEY_REST_TOTAL = "rest_total"

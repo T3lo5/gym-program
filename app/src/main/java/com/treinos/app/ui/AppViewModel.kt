@@ -3918,9 +3918,13 @@ class AppViewModel(
             val availability = runCatching { healthConnectAvailability(context, healthGateway) }
                 .getOrDefault(HealthConnectAvailability.UNAVAILABLE)
             val granted = healthGateway?.grantedPermissions() ?: emptySet()
+            val lastSyncAt = preferences.lastHealthSyncAtMillis.takeIf { it > 0L }
+            val lastSummary = preferences.lastHealthSyncSummary
             _healthConnectState.value = _healthConnectState.value.copy(
                 availability = availability,
                 permissions = healthPermissionState(granted),
+                lastSyncAtMillis = lastSyncAt,
+                lastSyncSummary = lastSummary,
             )
         }
     }
@@ -3934,9 +3938,9 @@ class AppViewModel(
     }
 
     /**
-     * H4-9: "Sincronizar agora" — reenvia a sessão cuja escrita falhou (regra
-     * 8) e lê peso/passos dos últimos 30 dias. Sem permissão nenhuma, nada é
-     * tentado e a UI mostra "Conecte para sincronizar" (regra 2).
+     * H4-9/H8-2: "Sincronizar agora" — reenvia a sessão cuja escrita falhou
+     * (regra 8) e lê peso/passos dos últimos 30 dias. Persiste timestamp +
+     * resumo legível para a UI sobreviver a processo morto (H8-2).
      */
     fun syncHealthData() {
         val state = _healthConnectState.value
@@ -3948,15 +3952,17 @@ class AppViewModel(
         if (state.isSyncing) return
         _healthConnectState.value = state.copy(isSyncing = true)
         viewModelScope.launch {
-            var lastWeight: HealthWeightSample? = null
-            var stepsTotal: Long? = null
+            var lastWeight: HealthWeightSample? = state.lastWeight
+            var stepsTotal: Long? = state.stepsTotal
             var failure: String? = null
+            val syncedParts = mutableListOf<String>()
             try {
                 val pending = pendingHealthWriteSessionId
                 if (pending != null) {
                     try {
                         repository.writeCompletedSessionToHealth(pending)
                         pendingHealthWriteSessionId = null
+                        syncedParts += context.getString(R.string.settings_health_sync_part_workout)
                     } catch (error: Exception) {
                         failure = healthConnectErrorMessage(error)
                     }
@@ -3965,23 +3971,62 @@ class AppViewModel(
                 val from = now - HEALTH_SYNC_WINDOW_MILLIS
                 if (_healthConnectState.value.permissions.canReadWeight) {
                     try {
-                        lastWeight = repository.syncHealthWeight(from, now)
-                            .maxByOrNull { it.timeMillis }
+                        val weights = repository.syncHealthWeight(from, now)
+                        lastWeight = weights.maxByOrNull { it.timeMillis } ?: lastWeight
+                        if (weights.isNotEmpty()) {
+                            syncedParts += context.resources.getQuantityString(
+                                R.plurals.settings_health_sync_weight_count, weights.size, weights.size,
+                            )
+                        }
                     } catch (error: Exception) {
                         failure = healthConnectErrorMessage(error)
                     }
                 }
                 if (_healthConnectState.value.permissions.canReadSteps) {
                     try {
-                        stepsTotal = repository.syncHealthSteps(from, now)
+                        val steps = repository.syncHealthSteps(from, now)
+                        if (steps != null) {
+                            stepsTotal = steps
+                            syncedParts += context.getString(R.string.settings_health_sync_part_steps, steps)
+                        }
                     } catch (error: Exception) {
                         failure = healthConnectErrorMessage(error)
                     }
                 }
-            } finally {
+                var avgHeartRateBpm: Long? = _healthConnectState.value.avgHeartRateBpm
+                var heartRateSamples: Int = _healthConnectState.value.heartRateSamples
+                if (_healthConnectState.value.permissions.canReadHeartRate) {
+                    try {
+                        val hr = repository.syncHealthHeartRate(from, now)
+                        if (hr != null) {
+                            avgHeartRateBpm = hr.first
+                            heartRateSamples = hr.second
+                            syncedParts += context.getString(R.string.settings_health_sync_part_hr, avgHeartRateBpm, heartRateSamples)
+                        }
+                    } catch (error: Exception) {
+                        failure = healthConnectErrorMessage(error)
+                    }
+                }
+                val summary = if (syncedParts.isEmpty()) {
+                    context.getString(R.string.settings_health_sync_empty)
+                } else {
+                    syncedParts.joinToString(" · ")
+                }
+                preferences.lastHealthSyncAtMillis = now
+                preferences.lastHealthSyncSummary = summary
                 _healthConnectState.value = _healthConnectState.value.copy(
                     lastWeight = lastWeight,
                     stepsTotal = stepsTotal,
+                    avgHeartRateBpm = avgHeartRateBpm,
+                    heartRateSamples = heartRateSamples,
+                    lastSyncAtMillis = now,
+                    lastSyncSummary = summary,
+                    writeFailed = pendingHealthWriteSessionId != null,
+                    isSyncing = false,
+                )
+            } catch (error: Exception) {
+                failure = failure ?: healthConnectErrorMessage(error)
+                _healthConnectState.value = _healthConnectState.value.copy(
                     writeFailed = pendingHealthWriteSessionId != null,
                     isSyncing = false,
                 )
@@ -4097,8 +4142,16 @@ data class HealthConnectUiState(
     val lastWeight: HealthWeightSample? = null,
     /** Total de passos do período; `null` = sem dados de passos. */
     val stepsTotal: Long? = null,
+    /** Média de FC (bpm) no período; `null` = sem dado. */
+    val avgHeartRateBpm: Long? = null,
+    /** Quantas amostras de FC foram lidas. */
+    val heartRateSamples: Int = 0,
     val isSyncing: Boolean = false,
     val writeFailed: Boolean = false,
+    /** Epoch millis da última sync bem-sucedida com o Health Connect (persistido). */
+    val lastSyncAtMillis: Long? = null,
+    /** Resumo curto da última sync (persistido), para o usuário saber o que veio. */
+    val lastSyncSummary: String? = null,
 )
 
 /** Converte o plano ativo em DTO de revisão para enviar ao backend. */

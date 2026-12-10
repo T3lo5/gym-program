@@ -945,6 +945,17 @@
     <string name="settings_health_error_write">Could not send to Health Connect</string>
     <string name="settings_health_error_write_hint">The workout is still saved in the app. Tap Try again to send it to Health Connect.</string>
     <string name="settings_health_error_permission">Health Connect permission denied. Connect again to sync.</string>
+    <string name="settings_health_last_sync">Last sync: %1$s</string>
+    <string name="settings_health_last_sync_summary">Last import: %1$s</string>
+    <string name="settings_health_last_sync_never">Never synced</string>
+    <string name="settings_health_sync_part_workout">workout resent</string>
+    <string name="settings_health_sync_part_steps">%1$d steps</string>
+    <string name="settings_health_sync_part_hr">avg HR %1$d bpm (%2$d samples)</string>
+    <string name="settings_health_sync_empty">Nothing new to import</string>
+    <plurals name="settings_health_sync_weight_count">
+        <item quantity="one">%1$d weight</item>
+        <item quantity="other">%1$d weights</item>
+    </plurals>
     <string name="settings_health_privacy">Privacy: health data stays on this device only, in the app and in Android\'s Health Connect. Nothing is sent to the backend, to AI or to third parties.</string>
 
     <!-- H6-8: gamification (Progress screen) -->

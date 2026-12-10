@@ -1562,6 +1562,20 @@ fun SettingsScreen(
                                 ) {
                                     Text(stringResource(R.string.settings_health_btn_manage))
                                 }
+                                Text(
+                                    text = healthConnectState.lastSyncAtMillis?.let { at ->
+                                        stringResource(R.string.settings_health_last_sync, formatDateTime(at))
+                                    } ?: stringResource(R.string.settings_health_last_sync_never),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                healthConnectState.lastSyncSummary?.let { summary ->
+                                    Text(
+                                        text = summary,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
                                 BusyButton(
                                     busy = healthConnectState.isSyncing,
                                     idleText = stringResource(R.string.settings_health_btn_sync),

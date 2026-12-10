@@ -1001,6 +1001,17 @@
     <string name="settings_health_error_write">Não foi possível enviar ao Health Connect</string>
     <string name="settings_health_error_write_hint">O treino continua salvo no app. Toque em Tentar de novo para enviá-lo ao Health Connect.</string>
     <string name="settings_health_error_permission">Permissão do Health Connect negada. Conecte de novo para sincronizar.</string>
+    <string name="settings_health_last_sync">Última sincronização: %1$s</string>
+    <string name="settings_health_last_sync_summary">Última importação: %1$s</string>
+    <string name="settings_health_last_sync_never">Nunca sincronizado</string>
+    <string name="settings_health_sync_part_workout">treino reenviado</string>
+    <string name="settings_health_sync_part_steps">%1$d passos</string>
+    <string name="settings_health_sync_part_hr">FC média %1$d bpm (%2$d amostras)</string>
+    <string name="settings_health_sync_empty">Nada novo para importar</string>
+    <plurals name="settings_health_sync_weight_count">
+        <item quantity="one">%1$d peso</item>
+        <item quantity="other">%1$d pesos</item>
+    </plurals>
     <string name="settings_health_privacy">Privacidade: os dados de saúde ficam somente neste aparelho, no app e no Health Connect do Android. Nada é enviado ao backend, à IA ou a terceiros.</string>
 
     <!-- H6-8: gamificação (tela Progresso) -->

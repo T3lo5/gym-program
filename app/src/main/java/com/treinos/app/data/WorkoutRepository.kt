@@ -946,6 +946,19 @@ open class WorkoutRepository(
         }
 
     /**
+     * Lê FC do Health Connect no período e devolve média (bpm) + contagem de
+     * amostras. Sem escrita no Room — só exibição (H8-2).
+     */
+    suspend fun syncHealthHeartRate(fromMillis: Long, toMillis: Long): Pair<Long, Int>? =
+        withContext(Dispatchers.IO) {
+            val gateway = healthGateway ?: return@withContext null
+            val samples = gateway.readHeartRate(fromMillis, toMillis)
+            if (samples.isEmpty()) return@withContext null
+            val avg = samples.map { it.beatsPerMinute }.average().toLong().coerceAtLeast(1L)
+            avg to samples.size
+        }
+
+    /**
      * Fecha a sessão de mobilidade planejada que já estava aberta (H3-27):
      * UPDATE da sessão `in_progress` para `completed` — nunca insere uma
      * segunda sessão, que ficaria como fantasma eterno na Home. O `title`
