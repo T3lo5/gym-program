@@ -643,6 +643,8 @@ class GenerateReviewRequest(BaseModel):
     # H6-6: aditivo e opcional — mesma semântica da geração (H3-42). App antigo
     # não envia; request sem pesos mantém o comportamento atual.
     exerciseWeights: Optional[Dict[str, int]] = None
+    # H6-6: dias desde a última revisão aceita; sinal aditivo (opcional).
+    daysSinceLastReview: Optional[int] = None
     # H7-2: idioma dos textos propostos pela IA. Ausente ⇒ pt (retrocompatível).
     language: Optional[str] = None
 

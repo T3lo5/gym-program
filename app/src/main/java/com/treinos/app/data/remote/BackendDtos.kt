@@ -492,6 +492,8 @@ data class ReviewPlanRequest(
     // H6-6: mesmo sinal da geração, agora também na revisão — o prompt
     // reequilibra exercícios com base no que o usuário realmente treinou.
     val exerciseWeights: Map<String, Int> = emptyMap(),
+    // H6-6: dias desde a última revisão aceita (sinal aditivo).
+    val daysSinceLastReview: Int? = null,
     // H7-2: idioma da proposta da IA. Null ⇒ backend usa pt (back-compat).
     val language: String? = null,
 )

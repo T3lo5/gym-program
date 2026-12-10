@@ -596,6 +596,8 @@ fun TreinosApp(viewModel: AppViewModel) {
                     personalRecords = personalRecords,
                     lastPerformances = lastPerformances,
                     onOpenExerciseDetail = { viewModel.openExerciseDetail(it) },
+                    onOpenExerciseHistory = { viewModel.openExerciseHistory(it) },
+                    onReviewNow = viewModel::reviewPlan,
                     onUpdateSet = viewModel::updateSet,
                     onDeleteSet = viewModel::deleteSet,
                     onAbandon = viewModel::abandonWorkout,

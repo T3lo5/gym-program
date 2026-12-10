@@ -1972,12 +1972,18 @@ class AppViewModel(
                     repository.usageWeightsForCatalog(planExerciseIds)
                         .filterValues { it > 0 }
                 }
+                val daysSinceLastReview = if (plan.plan.createdAt > 0L) {
+                    ((now - plan.plan.createdAt) / DAY_MILLIS).toInt().coerceAtLeast(0)
+                } else {
+                    null
+                }
                 val response = repository.reviewPlan(
                     ReviewPlanRequest(
                         deviceId = preferences.deviceId,
                         plan = plan.toReviewPlanDto(),
                         history = history,
                         exerciseWeights = weights,
+                        daysSinceLastReview = daysSinceLastReview,
                         language = preferences.language,
                     )
                 )

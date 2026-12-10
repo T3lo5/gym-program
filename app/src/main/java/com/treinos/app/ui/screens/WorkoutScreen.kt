@@ -172,6 +172,8 @@ fun WorkoutScreen(
     planTargetWeights: Map<Long, Double> = emptyMap(),
     onApplyProgression: (SessionExerciseWithSets) -> Unit = {},
     onOpenExerciseHistory: (String) -> Unit = {},
+    // H6-6: revisão antecipada a partir do treino em andamento.
+    onReviewNow: (() -> Unit)? = null,
 ) {
     // H3-31: o alvo do diálogo sobrevive à rotação — guardamos apenas os ids
     // (Bundle-friendly) e rederivamos os objetos da sessão a cada composição.
@@ -593,6 +595,7 @@ fun WorkoutScreen(
                         },
                         warmupSkipped = exercise.exercise.exerciseId in warmupSkippedIds,
                         onSkipWarmup = { warmupSkippedIds = warmupSkippedIds + exercise.exercise.exerciseId },
+                        onReviewNow = onReviewNow,
                     )
                 }
 
@@ -1311,6 +1314,8 @@ private fun ExerciseCard(
     onAddExtraSet: () -> Unit = {},
     warmupSkipped: Boolean = false,
     onSkipWarmup: () -> Unit = {},
+    // H6-6: revisão antecipada do plano a partir do treino.
+    onReviewNow: (() -> Unit)? = null,
 ) {
     val name = displayExerciseName(exercise.exercise.exerciseId, exercise.exercise.exerciseName)
     // H3-27: progresso derivado das séries gravadas — editar/excluir série
@@ -1465,6 +1470,17 @@ private fun ExerciseCard(
                                     onClick = {
                                         menuExpanded = false
                                         onToggleSuperset(!isSuperset)
+                                    },
+                                )
+                            }
+                            // H6-6: revisão antecipada do plano a partir do treino.
+                            val reviewNow = onReviewNow
+                            if (reviewNow != null) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.review_menu_now)) },
+                                    onClick = {
+                                        menuExpanded = false
+                                        reviewNow()
                                     },
                                 )
                             }
