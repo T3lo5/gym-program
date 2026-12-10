@@ -7,8 +7,8 @@
 | Item do roadmap | `H8-1` (Horizon 8; pedido do dono em 2026-12-05) |
 | MoSCoW | `S` |
 | Versão alvo | `1.26.0` |
-| Spec aprovada em | `pendente` |
-| Implementação | `não iniciada` |
+| Spec aprovada em | `2026-12-06` |
+| Implementação | `done` (gate verde, widget 2x1 + refresh + deep links) |
 | Depende de | H2-2 (plano ativo / próximo treino), H1-1 (treino rápido) |
 
 ## Objetivo

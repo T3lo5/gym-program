@@ -63,6 +63,10 @@ interface WorkoutDao {
     @Query("SELECT * FROM workout_sessions WHERE dayId = :dayId AND status = 'in_progress'")
     suspend fun getInProgressSessionForDay(dayId: Long): WorkoutSessionEntity?
 
+    /** H8-1: última sessão em andamento (qualquer dia) para o widget. */
+    @Query("SELECT * FROM workout_sessions WHERE status = 'in_progress' ORDER BY startedAt DESC LIMIT 1")
+    suspend fun getLatestInProgressSession(): WorkoutSessionEntity?
+
     @Query("SELECT * FROM workout_plan_exercises WHERE dayId = :dayId ORDER BY exerciseOrder")
     suspend fun getExercisesForDay(dayId: Long): List<WorkoutPlanExerciseEntity>
 
@@ -299,6 +303,12 @@ interface WorkoutDao {
 
     @Insert
     suspend fun insertSetLogs(setLogs: List<SetLogEntity>): List<Long>
+
+    @Query("SELECT * FROM session_exercises WHERE sessionId = :sessionId ORDER BY exerciseOrder ASC")
+    suspend fun getSessionExercisesForSession(sessionId: Long): List<SessionExerciseEntity>
+
+    @Query("SELECT * FROM set_logs WHERE exerciseLogId IN (:exerciseLogIds) ORDER BY setNumber ASC")
+    suspend fun getSetLogsForExerciseLogs(exerciseLogIds: List<Long>): List<SetLogEntity>
 
     /**
      * H4-7: grava as sessões importadas de CSV em uma única transação —

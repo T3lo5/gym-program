@@ -16,7 +16,11 @@ import androidx.glance.appwidget.updateAll
 import androidx.glance.background
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Column
+import androidx.glance.layout.Row
+import androidx.glance.layout.Spacer
 import androidx.glance.layout.fillMaxSize
+import androidx.glance.layout.fillMaxWidth
+import androidx.glance.layout.height
 import androidx.glance.layout.padding
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
@@ -26,111 +30,124 @@ import com.treinos.app.R
 import com.treinos.app.TreinosApplication
 import com.treinos.app.ui.MainActivity
 import java.time.LocalDate
-import java.time.temporal.ChronoField
-import kotlinx.coroutines.flow.first
 
 /**
- * Widget "treino de hoje" (H4-14): um toque inicia o treino do dia ou retoma
- * o treino em andamento, direto da tela inicial.
- *
- * `provideGlance` lê o Room local (funciona em modo avião) e nunca lança:
- * sem plano, sem sessão ou falha de leitura caem em [WidgetContent.NoPlan]
- * (regra 6). A atualização por mudança de dados é feita pelo `AppViewModel`
- * (`inProgressSession`/`activePlans`); o refresh do launcher vem do receiver.
+ * H8-1: widget "Próximo treino" (2x1).
+ * CTA para abrir o treino do dia, retomar sessão em andamento,
+ * ou fallback de treino rápido / descanso.
  */
-object TodayWidget : GlanceAppWidget() {
+class TodayWidget : GlanceAppWidget() {
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val appContext = context.applicationContext
-        val content = runCatching {
-            val repository = (appContext as TreinosApplication).container.repository
-            val sessions = repository.observeSessions().first()
-            val plans = repository.observeActivePlans().first()
-            val inProgress = sessions.firstOrNull { it.session.status == "in_progress" }
-            val todayWeekday = LocalDate.now().get(ChronoField.DAY_OF_WEEK)
-            widgetContent(inProgress, widgetPlan(plans), todayWeekday)
-        }.getOrDefault(WidgetContent.NoPlan)
-        val labels = resolveLabels(appContext, content)
-        provideContent { WidgetBody(labels) }
-    }
+        val repository = (context.applicationContext as TreinosApplication).container.repository
+        val active = repository.getActiveMainPlanSnapshot()
+        val inProgress = repository.getLatestInProgressSession()
+        val content = resolveWidgetContent(
+            inProgressSession = inProgress,
+            activePlan = active,
+            weekday = LocalDate.now().dayOfWeek.value,
+        )
 
-    /**
-     * Rótulos resolvidos fora da composição (o texto acompanha o idioma
-     * escolhido) e o intent de cada estado. `dayName` vazio cai no fallback
-     * aqui — o modelo puro repassa como veio (regra 5) e o widget nunca
-     * renderiza vazio.
-     */
-    private fun resolveLabels(context: Context, content: WidgetContent): WidgetLabels {
-        val fallback = context.getString(R.string.widget_workout_fallback)
-        return when (content) {
-            is WidgetContent.Resume -> WidgetLabels(
-                title = context.getString(R.string.widget_resume_label),
-                subtitle = content.dayName.ifBlank { fallback },
-                intent = Intent(context, MainActivity::class.java)
-                    .putExtra(MainActivity.EXTRA_RESUME_SESSION, true),
-            )
-            is WidgetContent.Start -> WidgetLabels(
-                title = context.getString(R.string.widget_start_today_label),
-                subtitle = content.dayName.ifBlank { fallback },
-                intent = Intent(context, MainActivity::class.java)
-                    .putExtra(MainActivity.EXTRA_START_TODAY, true),
-            )
-            is WidgetContent.Next -> WidgetLabels(
-                title = context.getString(R.string.widget_next_label, content.dayName.ifBlank { fallback }),
-                subtitle = null,
-                intent = Intent(context, MainActivity::class.java),
-            )
-            WidgetContent.Rest -> WidgetLabels(
-                title = context.getString(R.string.widget_rest_label),
-                subtitle = null,
-                intent = Intent(context, MainActivity::class.java),
-            )
-            WidgetContent.NoPlan -> WidgetLabels(
-                title = context.getString(R.string.widget_open_app_label),
-                subtitle = null,
-                intent = Intent(context, MainActivity::class.java),
+        provideContent {
+            WidgetBody(
+                context = context,
+                content = content,
             )
         }
     }
 
-    private data class WidgetLabels(
-        val title: String,
-        val subtitle: String?,
-        val intent: Intent,
-    )
-
-    @Composable
-    private fun WidgetBody(labels: WidgetLabels) {
-        Column(
-            modifier = GlanceModifier
-                .fillMaxSize()
-                .background(ColorProvider(WidgetBackground))
-                .padding(all = 12.dp)
-                .clickable(actionStartActivity(labels.intent)),
-            verticalAlignment = Alignment.Vertical.CenterVertically,
-        ) {
-            Text(
-                text = labels.title,
-                style = TextStyle(
-                    color = ColorProvider(Color.White),
-                    fontWeight = FontWeight.Bold,
-                ),
-                maxLines = 2,
-            )
-            labels.subtitle?.let { subtitle ->
-                Text(
-                    text = subtitle,
-                    style = TextStyle(color = ColorProvider(Color.White)),
-                    maxLines = 1,
-                )
-            }
+    companion object {
+        suspend fun refreshAll(context: Context) {
+            TodayWidget().updateAll(context)
         }
     }
-
-    private val WidgetBackground = Color(0xFF141414)
 }
 
-/** Receiver do launcher: `onUpdate` cobre o refresh pedido pelo sistema (regra 7). */
+@Composable
+private fun WidgetBody(context: Context, content: WidgetContent) {
+    val labels = labelsFor(context, content)
+    val intent = actionIntent(context, content)
+
+    Column(
+        modifier = GlanceModifier
+            .fillMaxSize()
+            .background(ColorProvider(Color(0xFF1A1A18)))
+            .padding(12.dp)
+            .clickable(actionStartActivity(intent)),
+        verticalAlignment = Alignment.Vertical.CenterVertically,
+    ) {
+        Text(
+            text = labels.title,
+            style = TextStyle(
+                color = ColorProvider(Color(0xFFF2F2EF)),
+                fontWeight = FontWeight.Bold,
+            ),
+            maxLines = 1,
+        )
+        Spacer(modifier = GlanceModifier.height(4.dp))
+        Text(
+            text = labels.subtitle,
+            style = TextStyle(color = ColorProvider(Color(0xFFB8B8B2))),
+            maxLines = 2,
+        )
+        Spacer(modifier = GlanceModifier.height(8.dp))
+        Row(
+            modifier = GlanceModifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.End,
+        ) {
+            Text(
+                text = labels.cta,
+                style = TextStyle(
+                    color = ColorProvider(Color(0xFFE8E86A)),
+                    fontWeight = FontWeight.Medium,
+                ),
+            )
+        }
+    }
+}
+
+private data class WidgetLabels(val title: String, val subtitle: String, val cta: String)
+
+private fun labelsFor(context: Context, content: WidgetContent): WidgetLabels = when (content) {
+    is WidgetContent.Next -> WidgetLabels(
+        title = content.dayName,
+        subtitle = detailLine(context, content.exerciseCount),
+        cta = context.getString(R.string.widget_cta_start),
+    )
+    is WidgetContent.Resume -> WidgetLabels(
+        title = content.sessionTitle,
+        subtitle = context.getString(R.string.widget_resume_subtitle),
+        cta = context.getString(R.string.widget_cta_resume),
+    )
+    WidgetContent.Rest -> WidgetLabels(
+        title = context.getString(R.string.widget_rest_title),
+        subtitle = context.getString(R.string.widget_rest_subtitle),
+        cta = context.getString(R.string.widget_cta_open),
+    )
+    WidgetContent.QuickWorkout -> WidgetLabels(
+        title = context.getString(R.string.widget_quick_title),
+        subtitle = context.getString(R.string.widget_quick_subtitle),
+        cta = context.getString(R.string.widget_cta_quick),
+    )
+}
+
+private fun detailLine(context: Context, exerciseCount: Int): String {
+    if (exerciseCount <= 0) return context.getString(R.string.widget_quick_subtitle)
+    return context.resources.getQuantityString(R.plurals.widget_exercise_count, exerciseCount, exerciseCount)
+}
+
+private fun actionIntent(context: Context, content: WidgetContent): Intent {
+    return Intent(context, MainActivity::class.java).apply {
+        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        when (content) {
+            is WidgetContent.Next -> putExtra(MainActivity.EXTRA_START_DAY_ID, content.dayId)
+            WidgetContent.QuickWorkout -> putExtra(MainActivity.EXTRA_OPEN_GENERATE, true)
+            is WidgetContent.Resume -> putExtra(MainActivity.EXTRA_RESUME_SESSION, true)
+            WidgetContent.Rest -> { /* apenas abre o app */ }
+        }
+    }
+}
+
 class TodayWidgetReceiver : GlanceAppWidgetReceiver() {
-    override val glanceAppWidget: GlanceAppWidget = TodayWidget
+    override val glanceAppWidget: GlanceAppWidget = TodayWidget()
 }

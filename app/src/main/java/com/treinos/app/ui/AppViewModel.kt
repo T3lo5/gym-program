@@ -16,6 +16,7 @@ import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import com.treinos.app.data.WorkoutRepository
+import com.treinos.app.widget.WorkoutWidgetUpdater
 import com.treinos.app.data.GenerationOutcomeEvent
 import com.treinos.app.data.GenerationStats
 import com.treinos.app.data.GenerationStatsSnapshot
@@ -289,6 +290,12 @@ class AppViewModel(
         _selectedPlanId.value = planId
     }
 
+    private fun refreshHomeWidget() {
+        viewModelScope.launch {
+            com.treinos.app.widget.WorkoutWidgetUpdater.refresh(context)
+        }
+    }
+
     fun deleteExtraPlan(planId: Long) {
         viewModelScope.launch {
             try {
@@ -296,6 +303,7 @@ class AppViewModel(
                 if (_selectedPlanId.value == planId) {
                     _selectedPlanId.value = null
                 }
+                refreshHomeWidget()
                 _message.value = context.getString(R.string.msg_extra_plan_deleted)
             } catch (error: Exception) {
                 _message.value = uiErrorMessage(error, context, R.string.msg_plan_delete_error)
@@ -1060,12 +1068,13 @@ class AppViewModel(
                 publishResumeShortcut(session)
             }
         }
-        // H4-14: widget da tela inicial acompanha sessão em andamento e planos
+
+        // H8-1: widget da tela inicial acompanha sessão em andamento e planos
         // (início, fim, abandono, import/geração de plano). Protegido por
         // runCatching: sem host de widget a chamada não pode derrubar o app.
         viewModelScope.launch {
             inProgressSession.collect {
-                runCatching { TodayWidget.updateAll(context) }
+                runCatching { com.treinos.app.widget.WorkoutWidgetUpdater.refresh(context) }
             }
         }
         // H3-9: re-agenda backup automático se o usuário já habilitou.
@@ -1078,7 +1087,7 @@ class AppViewModel(
         }
         viewModelScope.launch {
             activePlans.collect {
-                runCatching { TodayWidget.updateAll(context) }
+                runCatching { com.treinos.app.widget.WorkoutWidgetUpdater.refresh(context) }
             }
         }
         // H4-9: estado inicial da seção de Health Connect (nunca crasha —
@@ -1891,6 +1900,7 @@ class AppViewModel(
                 val planId = repository.saveGeneratedPlan(response, kind = "main")
                 // O programa aplicado é o novo main (H3-45/H3-15).
                 _selectedPlanId.value = planId
+                refreshHomeWidget()
                 _screen.value = Screen.Home
                 _message.value = context.getString(R.string.msg_program_applied, template.name)
             } catch (error: Exception) {
@@ -2019,6 +2029,7 @@ class AppViewModel(
                 pendingReview = null
                 _reviewChanges.value = emptyList()
                 _reviewMessage.value = null
+                refreshHomeWidget()
                 _message.value = context.getString(R.string.msg_review_applied)
             } catch (error: Exception) {
                 _message.value = uiErrorMessage(error, context, R.string.msg_review_apply_error)
@@ -2067,6 +2078,7 @@ class AppViewModel(
                 val sessionId = repository.startSession(plan.plan.id, dayId)
                 _activeSessionId.value = sessionId
                 _exerciseIndex.value = 0
+                refreshHomeWidget()
                 syncWearState()
                 when (SessionKind.fromModality(day.day.modality)) {
                     SessionKind.RUN -> _screen.value = Screen.RunWorkout
@@ -2110,6 +2122,28 @@ class AppViewModel(
                 }
                 else -> _message.value = context.getString(R.string.msg_no_workout_today)
             }
+        }
+    }
+
+    /** H8-1: inicia um dia específico pedido pelo widget (id conhecido). */
+    fun startWorkoutByDayId(dayId: Long) {
+        viewModelScope.launch {
+            inProgressSession.value?.let {
+                resumeWorkout()
+                return@launch
+            }
+            val plan = activePlan.value
+                ?: withTimeoutOrNull(5_000) { activePlan.first { it != null } }
+            if (plan == null) {
+                _message.value = context.getString(R.string.msg_no_workout_today)
+                return@launch
+            }
+            val target = plan.days.firstOrNull { it.day.id == dayId }?.day?.id
+            if (target == null) {
+                _message.value = context.getString(R.string.msg_no_workout_today)
+                return@launch
+            }
+            startWorkout(target)
         }
     }
 
@@ -2321,6 +2355,7 @@ class AppViewModel(
                 skipRest()
                 _activeSessionId.value = null
                 _screen.value = Screen.Home
+                refreshHomeWidget()
                 // H3-53: lê a sessão já finalizada pelo `id` (com a duração
                 // gravada por `finishSession`) em vez do fluxo
                 // `inProgressSession`, que sai de "in_progress" e viria nulo.
@@ -3277,6 +3312,7 @@ class AppViewModel(
                 // existe mais (ou para um extra); volta ao main restaurado.
                 _selectedPlanId.value = null
                 _deviceId.value = preferences.deviceId
+                refreshHomeWidget()
                 _backupMessage.value = if (payload.deviceId.isNotBlank()) {
                     context.getString(R.string.msg_backup_imported_with_id, payload.deviceId.trim())
                 } else {

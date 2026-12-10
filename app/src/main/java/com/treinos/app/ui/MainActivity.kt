@@ -79,6 +79,15 @@ class MainActivity : AppCompatActivity() {
         if (intent.getBooleanExtra(EXTRA_START_TODAY, false)) {
             viewModel.startTodayWorkout()
         }
+        // H8-1: widget "Próximo treino" inicia o dia específico.
+        val startDayId = intent.getLongExtra(EXTRA_START_DAY_ID, -1L)
+        if (startDayId > 0L) {
+            viewModel.startWorkoutByDayId(startDayId)
+        }
+        // H8-1: widget "Treino rápido" (sem plano ativo) abre a geração.
+        if (intent.getBooleanExtra(EXTRA_OPEN_GENERATE, false)) {
+            viewModel.openGenerate()
+        }
 
         setContent {
             TreinosTheme(
@@ -148,6 +157,16 @@ class MainActivity : AppCompatActivity() {
         super.onNewIntent(intent)
         if (intent.getBooleanExtra(EXTRA_SKIP_REST, false)) {
             viewModel.skipRest()
+        }
+        // H8-1: deep link do widget com Activity já viva.
+        if (intent.getBooleanExtra(EXTRA_OPEN_GENERATE, false)) {
+            viewModel.openGenerate()
+            return
+        }
+        val startDayId = intent.getLongExtra(EXTRA_START_DAY_ID, -1L)
+        if (startDayId > 0L) {
+            viewModel.startWorkoutByDayId(startDayId)
+            return
         }
         // H4-14: widget "Iniciar treino de hoje" com a Activity já viva.
         if (intent.getBooleanExtra(EXTRA_START_TODAY, false)) {
@@ -229,5 +248,11 @@ class MainActivity : AppCompatActivity() {
 
         /** H4-14: extra do widget "Iniciar treino de hoje". */
         const val EXTRA_START_TODAY = "extra_start_today"
+
+        /** H8-1: extra do widget sem plano ativo -> abre geração/treino rápido. */
+        const val EXTRA_OPEN_GENERATE = "extra_open_generate"
+
+        /** H8-1: extra do widget com o dia específico a iniciar. */
+        const val EXTRA_START_DAY_ID = "extra_start_day_id"
     }
 }

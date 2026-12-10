@@ -328,6 +328,30 @@ open class WorkoutRepository(
         dao.deletePlan(planId)
     }
 
+    // ---------------- Widget (H8-1) ----------------
+
+    /** Snapshot do plano ativo principal para o widget (leitura única, sem Flow). */
+    suspend fun getActiveMainPlanSnapshot(): WorkoutPlanWithDetails? = withContext(Dispatchers.IO) {
+        val plan = dao.getActivePlanByKind("main") ?: return@withContext null
+        val days = dao.getDaysForPlan(plan.id)
+        val exercises = dao.getAllPlanExercises().filter { ex -> days.any { it.id == ex.dayId } }
+        buildPlanDetails(plan, days, exercises)
+    }
+
+    /** Última sessão em andamento para decidir o CTA do widget. */
+    suspend fun getLatestInProgressSession(): WorkoutSessionEntity? = withContext(Dispatchers.IO) {
+        dao.getLatestInProgressSession()
+    }
+
+    suspend fun getSessionSets(sessionId: Long): List<SetLogEntity> = withContext(Dispatchers.IO) {
+        val exerciseIds = dao.getSessionExercisesForSession(sessionId).map { it.id }
+        if (exerciseIds.isEmpty()) emptyList() else dao.getSetLogsForExerciseLogs(exerciseIds)
+    }
+
+    suspend fun getDayName(dayId: Long): String? = withContext(Dispatchers.IO) {
+        dao.getDay(dayId)?.name
+    }
+
     // ---------------- Troca de exercício em plano salvo (H3-41) ----------------
 
     /**
