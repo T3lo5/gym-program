@@ -71,12 +71,15 @@ import com.treinos.app.data.remote.BackendDiagnosticsDto
 import com.treinos.app.data.backup.BackupFile
 import com.treinos.app.data.backup.BackupPreview
 import com.treinos.app.data.backup.BackupValidator
+import com.treinos.app.data.backup.BackupSizeGuard
 import com.treinos.app.data.backup.backupImportDecoder
 import com.treinos.app.data.csv.CsvCodec
 import com.treinos.app.data.csv.CsvImportPlan
 import com.treinos.app.data.csv.CsvImportPreview
 import com.treinos.app.data.csv.CsvImportState
 import com.treinos.app.data.csv.StrongHevyCsvParser
+import com.treinos.app.data.importers.GpxTcxImport
+import com.treinos.app.data.importers.GpxTcxImportPlan
 import com.treinos.app.data.wear.WearSessionMapper
 import com.treinos.app.data.wear.WearSyncChannel
 import com.treinos.app.ui.ExerciseSessionData
@@ -3422,6 +3425,68 @@ class AppViewModel(
     fun setBackupMessage(message: String?) {
         _backupMessage.value = message
     }
+
+    // ---------------- GPX/TCX (H9-2): importar atividade local ----------------
+
+    private val _gpxTcxImportState = MutableStateFlow<com.treinos.app.data.importers.GpxTcxImportState>(com.treinos.app.data.importers.GpxTcxImportState.Idle)
+    val gpxTcxImportState: StateFlow<com.treinos.app.data.importers.GpxTcxImportState> = _gpxTcxImportState.asStateFlow()
+    private val _gpxTcxMessage = MutableStateFlow<String?>(null)
+    val gpxTcxMessage: StateFlow<String?> = _gpxTcxMessage.asStateFlow()
+
+    fun importGpxTcxFile(text: String, fileName: String) {
+        prepareGpxTcxImport(text, fileName)
+    }
+
+    fun prepareGpxTcxImport(text: String, fileName: String) {
+        if (_gpxTcxImportState.value is com.treinos.app.data.importers.GpxTcxImportState.Importing) return
+        viewModelScope.launch {
+            try {
+                val plan = com.treinos.app.data.importers.GpxTcxImport.parse(text, fileName)
+                _gpxTcxImportState.value = com.treinos.app.data.importers.GpxTcxImportState.Ready(
+                    plan = plan,
+                    preview = com.treinos.app.data.importers.GpxTcxImportPreview(
+                        activities = plan.drafts.size,
+                        duplicates = 0,
+                        warnings = plan.warnings,
+                    ),
+                )
+            } catch (e: Exception) {
+                Log.w(TAG, "Falha ao ler GPX/TCX", e)
+                _gpxTcxImportState.value = com.treinos.app.data.importers.GpxTcxImportState.Error(e.message ?: "erro")
+            }
+        }
+    }
+
+    fun rejectGpxTcxImportTooLarge(sizeBytes: Long?) {
+        _gpxTcxImportState.value = com.treinos.app.data.importers.GpxTcxImportState.Error(BackupSizeGuard.tooLargeMessage(sizeBytes))
+    }
+
+    fun confirmGpxTcxImport() {
+        val plan = (_gpxTcxImportState.value as? com.treinos.app.data.importers.GpxTcxImportState.Ready)?.plan ?: return
+        viewModelScope.launch {
+            _gpxTcxImportState.value = com.treinos.app.data.importers.GpxTcxImportState.Importing
+            try {
+                val result = repository.importGpxTcxSessions(plan, _deviceId.value.ifBlank { "local" })
+                _gpxTcxImportState.value = com.treinos.app.data.importers.GpxTcxImportState.Done(result)
+                _gpxTcxMessage.value = when {
+                    result.imported == 0 && result.duplicates > 0 -> "Nenhuma atividade nova — ${result.duplicates} duplicata(s) ignorada(s)."
+                    result.duplicates > 0 -> "${result.imported} atividade(s) importada(s), ${result.duplicates} duplicata(s) ignorada(s)."
+                    else -> "${result.imported} atividade(s) importada(s)."
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "Falha ao importar GPX/TCX", e)
+                _gpxTcxImportState.value = com.treinos.app.data.importers.GpxTcxImportState.Error(e.message ?: "erro")
+            }
+        }
+    }
+
+    fun cancelGpxTcxImport() {
+        _gpxTcxImportState.value = com.treinos.app.data.importers.GpxTcxImportState.Idle
+    }
+
+    fun clearGpxTcxImportState() { _gpxTcxImportState.value = com.treinos.app.data.importers.GpxTcxImportState.Idle }
+
+    fun clearGpxTcxMessage() { _gpxTcxMessage.value = null }
 
     // ---------------- CSV (H4-7): exportar e importar Strong/Hevy ----------------
 

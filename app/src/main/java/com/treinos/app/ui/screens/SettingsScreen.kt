@@ -59,6 +59,7 @@ import androidx.core.os.LocaleListCompat
 import com.treinos.app.R
 import com.treinos.app.data.backup.BackupPreview
 import com.treinos.app.data.csv.CsvImportState
+import com.treinos.app.data.importers.GpxTcxImportState
 import com.treinos.app.data.discovery.DiscoveredBackend
 import com.treinos.app.data.GenerationStatsSnapshot
 import com.treinos.app.data.remote.BackendDiagnosticsDto
@@ -137,6 +138,13 @@ fun SettingsScreen(
     onConfirmCsvImport: () -> Unit = {},
     onCancelCsvImport: () -> Unit = {},
     onClearCsvMessage: () -> Unit = {},
+    // H9-2: import GPX/TCX.
+    gpxTcxImportState: GpxTcxImportState = GpxTcxImportState.Idle,
+    gpxTcxMessage: String? = null,
+    onImportGpxTcxFileSelected: () -> Unit = {},
+    onConfirmGpxTcxImport: () -> Unit = {},
+    onCancelGpxTcxImport: () -> Unit = {},
+    onClearGpxTcxMessage: () -> Unit = {},
     // H3-9: backup automático local (SAF + WorkManager).
     autoBackupEnabled: Boolean = false,
     autoBackupDestination: String? = null,
@@ -1339,6 +1347,114 @@ fun SettingsScreen(
 
                         csvMessage?.let {
                             StatusText(text = it, isSuccess = statusIsSuccess(it), announce = true)
+                        }
+                    }
+                }
+
+                // ---------------- Importar GPX/TCX (H9-2) ----------------
+                TreinosCard(modifier = Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier.padding(TreinosSpacing.spaceL),
+                        verticalArrangement = Arrangement.spacedBy(TreinosSpacing.spaceS),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.settings_gpx_import_title),
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            text = stringResource(R.string.settings_gpx_import_desc),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        BusyButton(
+                            busy = gpxTcxImportState is GpxTcxImportState.Importing,
+                            idleText = stringResource(R.string.settings_btn_import_gpx),
+                            busyText = stringResource(R.string.settings_btn_importing_gpx),
+                            onClick = onImportGpxTcxFileSelected,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+
+                        when (val state = gpxTcxImportState) {
+                            is GpxTcxImportState.Ready -> {
+                                if (state.preview.activities == 0) {
+                                    Text(
+                                        text = stringResource(R.string.settings_gpx_preview_empty),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                } else {
+                                    Text(
+                                        text = stringResource(
+                                            R.string.settings_gpx_preview,
+                                            state.preview.activities,
+                                            state.preview.duplicates,
+                                        ),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    state.preview.warnings.firstOrNull()?.let { w ->
+                                        Text(
+                                            text = w,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(TreinosSpacing.spaceXs),
+                                ) {
+                                    Button(
+                                        onClick = onConfirmGpxTcxImport,
+                                        enabled = state.preview.activities > 0,
+                                        modifier = Modifier.weight(1f).minimumInteractiveComponentSize(),
+                                    ) {
+                                        Text(stringResource(R.string.settings_btn_gpx_confirm))
+                                    }
+                                    OutlinedButton(
+                                        onClick = onCancelGpxTcxImport,
+                                        modifier = Modifier.weight(1f).minimumInteractiveComponentSize(),
+                                    ) {
+                                        Text(stringResource(R.string.common_cancel))
+                                    }
+                                }
+                            }
+                            is GpxTcxImportState.Error -> {
+                                Text(
+                                    text = state.message,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.error,
+                                )
+                                OutlinedButton(
+                                    onClick = onCancelGpxTcxImport,
+                                    modifier = Modifier.fillMaxWidth().minimumInteractiveComponentSize(),
+                                ) {
+                                    Text(stringResource(R.string.settings_btn_dismiss))
+                                }
+                            }
+                            is GpxTcxImportState.Done -> {
+                                val r = state.result
+                                Text(
+                                    text = "Importadas ${r.imported} atividade(s). Ignoradas (duplicadas): ${r.duplicates}.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                if (r.warnings.isNotEmpty()) {
+                                    Text(
+                                        text = r.warnings.take(3).joinToString(" "),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                OutlinedButton(
+                                    onClick = onCancelGpxTcxImport,
+                                    modifier = Modifier.fillMaxWidth().minimumInteractiveComponentSize(),
+                                ) {
+                                    Text(stringResource(R.string.settings_btn_dismiss))
+                                }
+                            }
+                            else -> { }
                         }
                     }
                 }

@@ -608,6 +608,21 @@
     <string name="msg_csv_exported">CSV exportado no arquivo escolhido.</string>
     <string name="settings_csv_nothing_to_export">Nenhum treino para exportar — o arquivo saiu só com o cabeçalho.</string>
 
+    <!-- H9-2: importar atividades GPX/TCX (Strava/outros) -->
+    <string name="settings_gpx_title">Atividades (GPX / TCX)</string>
+    <string name="settings_gpx_desc">Importe um arquivo .gpx ou .tcx exportado do Strava/outro app. Fica só no aparelho (sem conta, sem rede). Atividade repetida não duplica.</string>
+    <string name="settings_gpx_import_title">Atividades (GPX / TCX)</string>
+    <string name="settings_gpx_import_desc">Importe um arquivo .gpx ou .tcx exportado do Strava/outro app. Fica só no aparelho (sem conta, sem rede). Atividade repetida não duplica.</string>
+    <string name="settings_btn_import_gpx">Importar GPX/TCX</string>
+    <string name="settings_btn_importing_gpx">Importando…</string>
+    <string name="settings_btn_gpx_confirm">Importar atividades</string>
+    <string name="settings_gpx_preview">%1$d atividade(s) encontrada(s), %2$d já importada(s), %3$d aviso(s). Prévia: %4$s.</string>
+    <string name="settings_gpx_preview_empty">Nenhuma atividade encontrada no arquivo.</string>
+    <string name="gpx_error_unknown_format">Formato não reconhecido. Use um arquivo .gpx ou .tcx.</string>
+    <string name="gpx_error_invalid_file">Não foi possível ler o arquivo.</string>
+    <string name="gpx_error_import">Falha ao importar o arquivo.</string>
+    <string name="msg_gpx_imported">Importado: %1$d atividade(s) (%2$d já existiam).</string>
+
     <!-- H3-51: atualização in-app (GitHub Releases) -->
     <string name="settings_update_title">Atualização do app</string>
     <string name="settings_update_idle_hint">Verifique se há uma versão nova publicada no GitHub Releases.</string>

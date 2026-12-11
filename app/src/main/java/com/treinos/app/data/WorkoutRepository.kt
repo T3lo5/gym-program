@@ -1558,7 +1558,38 @@ open class WorkoutRepository(
     /** Alias explícito: mesmo formato Hevy (H4-7). */
     suspend fun exportHevySessionsCsv(): String = exportSessionsCsv()
 
-    /** Sessões do plano que já existem no banco, para a pré-visualização. */
+    /** H9-2: quantas atividades do plano já existem no banco (importRef). */
+    suspend fun gpxTcxDuplicates(plan: com.treinos.app.data.importers.GpxTcxImportPlan): Int =
+        withContext(Dispatchers.IO) {
+            plan.drafts.count { dao.getSessionByImportRef(it.importRef) != null }
+        }
+
+    /**
+     * H9-2: importa atividades GPX/TCX. Dedup por importRef (id estável do
+     * arquivo ou fingerprint SHA-256). Não infere dados ausentes.
+     */
+    suspend fun importGpxTcxSessions(
+        plan: com.treinos.app.data.importers.GpxTcxImportPlan,
+        deviceId: String,
+    ): com.treinos.app.data.importers.GpxTcxImportResult = withContext(Dispatchers.IO) {
+        var imported = 0
+        var duplicates = 0
+        plan.drafts.forEach { draft ->
+            if (dao.getSessionByImportRef(draft.importRef) != null) {
+                duplicates++
+                return@forEach
+            }
+            dao.insertSession(draft.session.copy(source = deviceId.ifBlank { "manual_cardio" }))
+            imported++
+        }
+        com.treinos.app.data.importers.GpxTcxImportResult(
+            imported = imported,
+            duplicates = duplicates,
+            ignored = 0,
+            warnings = plan.warnings,
+        )
+    }
+
     suspend fun csvDuplicates(plan: CsvImportPlan): Int = withContext(Dispatchers.IO) {
         plan.sessions.count { draft -> dao.getSessionByImportRef(draft.importRef) != null }
     }

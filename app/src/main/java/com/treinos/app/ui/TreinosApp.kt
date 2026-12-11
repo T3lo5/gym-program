@@ -148,6 +148,7 @@ fun TreinosApp(viewModel: AppViewModel) {
     // H4-7: exportar CSV e importar de Strong/Hevy.
     val csvImportState by viewModel.csvImportState.collectAsStateWithLifecycle()
     val csvMessage by viewModel.csvMessage.collectAsStateWithLifecycle()
+    val gpxTcxImportState by viewModel.gpxTcxImportState.collectAsStateWithLifecycle()
     val bodyWeightKg by viewModel.bodyWeightKg.collectAsStateWithLifecycle()
     val heightCm by viewModel.heightCm.collectAsStateWithLifecycle()
     val sex by viewModel.sex.collectAsStateWithLifecycle()
@@ -345,6 +346,35 @@ fun TreinosApp(viewModel: AppViewModel) {
                 return@launch
             }
             viewModel.prepareCsvImport(text)
+        }
+    }
+
+    // H9-2: import GPX/TCX local.
+    val gpxTcxImportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val knownSize = documentSize(context.contentResolver, uri)
+            if (BackupSizeGuard.isTooLarge(knownSize)) {
+                viewModel.rejectGpxTcxImportTooLarge(knownSize)
+                return@launch
+            }
+            val input = context.contentResolver.openInputStream(uri)
+            if (input == null) {
+                viewModel.rejectGpxTcxImportTooLarge(null)
+                return@launch
+            }
+            val text = input.use { BackupSizeGuard.readLimited(it) }
+            if (text == null) {
+                viewModel.rejectGpxTcxImportTooLarge(null)
+                return@launch
+            }
+            val name = context.contentResolver.query(uri, null, null, null, null)?.use { c ->
+                val idx = c.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
+                if (idx >= 0 && c.moveToFirst()) c.getString(idx) else null
+            } ?: "activity"
+            viewModel.prepareGpxTcxImport(text, name)
         }
     }
 
@@ -771,6 +801,15 @@ fun TreinosApp(viewModel: AppViewModel) {
                     onConfirmCsvImport = { viewModel.confirmCsvImport() },
                     onCancelCsvImport = { viewModel.cancelCsvImport() },
                     onClearCsvMessage = { viewModel.clearCsvMessage() },
+                    // H9-2: import local GPX/TCX.
+                    gpxTcxImportState = gpxTcxImportState,
+                    gpxTcxMessage = gpxTcxImportState.let { (it as? com.treinos.app.data.importers.GpxTcxImportState.Error)?.message },
+                    onImportGpxTcxFileSelected = {
+                        gpxTcxImportLauncher.launch(arrayOf("*/*", "application/gpx+xml", "application/vnd.garmin.tcx+xml", "application/xml", "text/xml"))
+                    },
+                    onConfirmGpxTcxImport = { viewModel.confirmGpxTcxImport() },
+                    onCancelGpxTcxImport = { viewModel.cancelGpxTcxImport() },
+                    onClearGpxTcxMessage = { viewModel.clearGpxTcxImportState() },
                     isUpdatingCatalog = isUpdatingCatalog,
                     catalogMessage = catalogMessage,
                     onUpdateCatalog = viewModel::updateCatalog,
