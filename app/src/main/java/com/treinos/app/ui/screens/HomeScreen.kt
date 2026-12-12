@@ -164,6 +164,12 @@ fun HomeScreen(
     // H4-8: atalho "Peso e medidas" com o último peso registrado, se houver.
     onOpenMeasurements: () -> Unit = {},
     latestWeightKg: Double? = null,
+    // H9-3: planos de corrida criados no aparelho.
+    runPlans: List<WorkoutPlanWithDetails> = emptyList(),
+    onOpenRunPlanBuilder: () -> Unit = {},
+    onStartRunPlan: (Long) -> Unit = {},
+    onEditRunPlan: (Long) -> Unit = {},
+    onDeleteRunPlan: (Long) -> Unit = {},
     // Permissões em tela: estado do sistema + Health Connect e ações de pedido.
     permissions: AppViewModel.PermissionsUiState = AppViewModel.PermissionsUiState(),
     healthAvailability: HealthConnectAvailability = HealthConnectAvailability.UNAVAILABLE,
@@ -441,19 +447,48 @@ fun HomeScreen(
                         }
                     }
 
-                    val currentSessions = tabsByModality[selectedTab ?: presentTabs.first()].orEmpty()
                     val currentTab = selectedTab ?: presentTabs.first()
-                    item {
-                        val currentTabLabel = stringResource(tabLabel(currentTab))
-                        SectionTitle(stringResource(R.string.home_sessions_of, currentTabLabel))
-                    }
-                    items(currentSessions, key = { it.day.id }) { day ->
-                        ModalityDayCard(
-                            day = day,
-                            exerciseMedia = exerciseMedia,
-                            isToday = day.day.weekday == todayWeekday,
-                            onStart = { onStartDay(day.day.id) },
-                        )
+                    if (currentTab == ModalityTab.RUN) {
+                        item {
+                            SectionTitle(stringResource(R.string.run_plan_manage))
+                            Card(modifier = Modifier.fillMaxWidth().padding(vertical = TreinosSpacing.spaceXs)) {
+                                Column(modifier = Modifier.padding(TreinosSpacing.spaceM), verticalArrangement = Arrangement.spacedBy(TreinosSpacing.spaceS)) {
+                                    if (runPlans.isEmpty()) {
+                                        Text(stringResource(R.string.run_plan_empty), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                    BusyButton(busy = false, idleText = stringResource(R.string.run_plan_builder_new), busyText = stringResource(R.string.common_loading), onClick = onOpenRunPlanBuilder)
+                                }
+                            }
+                        }
+                        items(runPlans, key = { it.plan.id }) { runPlan ->
+                            Card(modifier = Modifier.fillMaxWidth().padding(vertical = TreinosSpacing.spaceXs)) {
+                                Column(modifier = Modifier.padding(TreinosSpacing.spaceM), verticalArrangement = Arrangement.spacedBy(TreinosSpacing.spaceXs)) {
+                                    Text(runPlan.plan.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                                    runPlan.days.sortedBy { it.day.dayOrder }.forEach { day ->
+                                        Text("${day.day.name} • ${day.exercises.joinToString { displayExerciseName(it.exerciseId, it.exerciseName) }}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                    Row(horizontalArrangement = Arrangement.spacedBy(TreinosSpacing.spaceS)) {
+                                        Button(onClick = { onStartRunPlan(runPlan.plan.id) }, enabled = runPlan.days.isNotEmpty()) { Text(stringResource(R.string.run_plan_start)) }
+                                        TextButton(onClick = { onEditRunPlan(runPlan.plan.id) }) { Text(stringResource(R.string.run_plan_edit_action)) }
+                                        TextButton(onClick = { onDeleteRunPlan(runPlan.plan.id) }) { Text(stringResource(R.string.common_delete), color = MaterialTheme.colorScheme.error) }
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        val currentSessions = tabsByModality[currentTab].orEmpty()
+                        item {
+                            val currentTabLabel = stringResource(tabLabel(currentTab))
+                            SectionTitle(stringResource(R.string.home_sessions_of, currentTabLabel))
+                        }
+                        items(currentSessions, key = { it.day.id }) { day ->
+                            ModalityDayCard(
+                                day = day,
+                                exerciseMedia = exerciseMedia,
+                                isToday = day.day.weekday == todayWeekday,
+                                onStart = { onStartDay(day.day.id) },
+                            )
+                        }
                     }
                 } else {
                     item { SectionTitle(stringResource(R.string.home_workout_days)) }

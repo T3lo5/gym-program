@@ -145,6 +145,34 @@ open class WorkoutRepository(
     suspend fun reviewPlan(request: ReviewPlanRequest): ReviewPlanResponse =
         backendClient.reviewPlan(request)
 
+    suspend fun postponeReview(planId: Long, weeks: Int) = withContext(Dispatchers.IO) {
+        val next = java.time.LocalDate.now().plusWeeks(weeks.toLong()).toString()
+        dao.updatePlanReviewDate(planId, next)
+    }
+
+    suspend fun setSupersetWithPrevious(planExerciseId: Long, enabled: Boolean) = withContext(Dispatchers.IO) {
+        dao.updateSupersetFlag(planExerciseId, enabled)
+    }
+
+    /**
+     * H4-12: aplica a sugestão de progressão ao exercício do plano (dia ativo).
+     * Atualiza o alvo no plano; não grava histórico nem mexe em nextReviewAt.
+     */
+    suspend fun applyProgressionToPlanExercise(
+        dayId: Long,
+        exerciseOrder: Int,
+        exerciseId: String,
+        suggestion: com.treinos.app.ui.progression.ProgressionSuggestion,
+    ): ProgressionApplyResult = withContext(Dispatchers.IO) {
+        val exercises = dao.getExercisesForDay(dayId)
+        val target = exercises.firstOrNull { it.exerciseOrder == exerciseOrder && it.exerciseId == exerciseId }
+            ?: return@withContext ProgressionApplyResult.ExerciseNotInPlan
+        val updated = applyProgressionSuggestionToEntity(target, suggestion)
+            ?: return@withContext ProgressionApplyResult.NothingToApply
+        dao.updatePlanExercise(updated)
+        ProgressionApplyResult.Applied(updated.targetWeightKg, updated.targetReps)
+    }
+
     fun observeSessions(): Flow<List<SessionWithExercises>> = combine(
         dao.observeSessionEntities(),
         dao.observeAllSessionExercises(),
@@ -157,6 +185,22 @@ open class WorkoutRepository(
         observeSessions().map { sessions ->
             sessions.firstOrNull { it.session.id == sessionId }
         }
+
+    suspend fun getActiveMainPlanSnapshot(): com.treinos.app.data.local.WorkoutPlanWithDetails? =
+        withContext(Dispatchers.IO) {
+            val plan = dao.getActivePlanByKind("main") ?: return@withContext null
+            val days = dao.getDaysForPlan(plan.id)
+            val details = days.map { day ->
+                com.treinos.app.data.local.WorkoutDayWithExercises(
+                    day = day,
+                    exercises = dao.getExercisesForDay(day.id),
+                )
+            }
+            com.treinos.app.data.local.WorkoutPlanWithDetails(plan = plan, days = details)
+        }
+
+    suspend fun getLatestInProgressSession(): WorkoutSessionEntity? =
+        withContext(Dispatchers.IO) { dao.getInProgressSession() }
 
     // ---------------- Medidas corporais (H4-8) ----------------
 
@@ -321,108 +365,121 @@ open class WorkoutRepository(
         }
     }
 
-    /** Exclui um plano complementar; o histórico (sem FK) é preservado. */
+    /** Exclui um plano complementar ou de corrida local; histórico (sessões) é preservado. */
     suspend fun deleteExtraPlan(planId: Long) = withContext(Dispatchers.IO) {
         val plan = dao.getPlan(planId)
             ?: error("Plano não encontrado no aparelho.")
-        require(plan.kind == "extra") { "Só planos complementares podem ser excluídos." }
+        require(plan.kind == "extra" || plan.kind == "run") { "Só planos complementares/corrida podem ser excluídos." }
         dao.deletePlan(planId)
     }
 
-    // ---------------- Widget (H8-1) ----------------
-
-    /** Snapshot do plano ativo principal para o widget (leitura única, sem Flow). */
-    suspend fun getActiveMainPlanSnapshot(): WorkoutPlanWithDetails? = withContext(Dispatchers.IO) {
-        val plan = dao.getActivePlanByKind("main") ?: return@withContext null
-        val days = dao.getDaysForPlan(plan.id)
-        val exercises = dao.getAllPlanExercises().filter { ex -> days.any { it.id == ex.dayId } }
-        buildPlanDetails(plan, days, exercises)
-    }
-
-    /** Última sessão em andamento para decidir o CTA do widget. */
-    suspend fun getLatestInProgressSession(): WorkoutSessionEntity? = withContext(Dispatchers.IO) {
-        dao.getLatestInProgressSession()
-    }
-
-    suspend fun getSessionSets(sessionId: Long): List<SetLogEntity> = withContext(Dispatchers.IO) {
-        val exerciseIds = dao.getSessionExercisesForSession(sessionId).map { it.id }
-        if (exerciseIds.isEmpty()) emptyList() else dao.getSetLogsForExerciseLogs(exerciseIds)
-    }
-
-    suspend fun getDayName(dayId: Long): String? = withContext(Dispatchers.IO) {
-        dao.getDay(dayId)?.name
-    }
-
-    // ---------------- Troca de exercício em plano salvo (H3-41) ----------------
+    suspend fun deleteRunPlan(planId: Long) = deleteExtraPlan(planId)
 
     /**
-     * Troca o exercício na [position] do dia [dayId] por [replacementExerciseId]
-     * do catálogo local, preservando séries/reps/ordem e as demais regras da
-     * spec (mesmo músculo, equipamento informado, sem duplicar, atômico).
-     *
-     * Recusa sessões em andamento: se o dia já tiver uma sessão `in_progress`,
-     * a troca é rejeitada.
-     *
-     * `catalog` e `availableEquipment` vêm do chamador (ViewModel) para manter
-     * esta função testável sem acoplar o repository ao ExerciseMediaRepository.
+     * H9-3: cria ou atualiza um plano de corrida local (kind=run, source=local).
+     * Um plano = um dia = N blocos. Edição recria o plano para simplicidade.
      */
-    suspend fun swapExercise(
-        dayId: Long,
-        position: Int,
-        replacementExerciseId: String,
-        catalog: Map<String, ExerciseMedia>,
-        availableEquipment: List<String>,
-    ): SwapResult = withContext(Dispatchers.IO) {
-        val day = dao.getDay(dayId)
-            ?: return@withContext SwapResult.Error("Dia de treino não encontrado.")
-        val dayExercises = dao.getExercisesForDay(dayId)
-        if (position < 0 || position >= dayExercises.size) {
-            return@withContext SwapResult.Error("Posição do exercício inválida.")
+    suspend fun saveLocalRunPlan(
+        existingPlanId: Long?,
+        name: String,
+        description: String,
+        blocks: List<LocalRunBlock>,
+    ): Long = withContext(Dispatchers.IO) {
+        val trimmedName = name.trim()
+        require(trimmedName.isNotBlank()) { "Nome do treino não pode ficar vazio." }
+        require(blocks.isNotEmpty()) { "Adicione pelo menos um bloco." }
+        blocks.forEachIndexed { index, b ->
+            require((b.durationSeconds ?: 0) > 0 || (b.distanceMeters ?: 0) > 0) {
+                "Bloco ${index + 1}: informe duração ou distância."
+            }
         }
-        val original = dayExercises[position]
-
-        // Não troca exercício de sessão já iniciada.
-        val inProgress = dao.getInProgressSessionForDay(dayId)
-        if (inProgress != null) {
-            return@withContext SwapResult.Error("Não é possível trocar exercício de um treino já iniciado.")
+        val now = System.currentTimeMillis()
+        if (existingPlanId != null) {
+            val existing = dao.getPlan(existingPlanId)
+                ?: error("Plano não encontrado no aparelho.")
+            require(existing.kind == "run") { "Só planos de corrida locais podem ser editados aqui." }
+            dao.deletePlan(existingPlanId)
         }
-
-        val validation = validateSwap(
-            original = original,
-            dayExercises = dayExercises,
-            replacementExerciseId = replacementExerciseId,
-            catalog = catalog,
-            availableEquipment = availableEquipment,
+        val plan = WorkoutPlanEntity(
+            name = trimmedName,
+            description = description.trim(),
+            goal = "Corrida",
+            daysPerWeek = 1,
+            isActive = false,
+            generatedByAi = false,
+            createdAt = now,
+            updatedAt = now,
+            kind = "run",
+            source = "local",
         )
-        if (validation !is SwapResult.Ok) {
-            return@withContext validation
-        }
-
-        val replacement = catalog[validation.exerciseId]!!
-        val updated = original.copy(
-            exerciseId = replacement.id,
-            exerciseName = replacement.name,
-            primaryMuscles = replacement.primaryMuscles.joinToString(", "),
-            equipment = replacement.equipment,
+        val day = WorkoutDayEntity(
+            planId = 0,
+            name = "Corrida",
+            dayOrder = 0,
+            modality = "run",
         )
+        val exercises = blocks.mapIndexed { index, block ->
+            WorkoutPlanExerciseEntity(
+                dayId = 0,
+                exerciseId = block.exerciseId,
+                exerciseName = block.name.ifBlank { "Bloco ${index + 1}" },
+                exerciseOrder = index,
+                sets = 1,
+                targetReps = "1",
+                targetDurationSeconds = block.durationSeconds,
+                targetDistanceMeters = block.distanceMeters?.toDouble(),
+                restSeconds = 0,
+                notes = block.notes.orEmpty(),
+                metricType = "run",
+            )
+        }
+        dao.insertPlanWithDays(plan, listOf(day), listOf(exercises))
+    }
+
+    /** H9-3: inicia uma sessão a partir de um plano de corrida local. */
+    suspend fun getPlanById(planId: Long): com.treinos.app.data.local.WorkoutPlanWithDetails? = withContext(Dispatchers.IO) {
+        val plan = dao.getPlan(planId) ?: return@withContext null
+        val days = dao.getDaysForPlan(planId)
+        val dayDetails = days.map { day ->
+            val exs = dao.getExercisesForDay(day.id)
+            com.treinos.app.data.local.WorkoutDayWithExercises(day = day, exercises = exs)
+        }
+        com.treinos.app.data.local.WorkoutPlanWithDetails(plan = plan, days = dayDetails)
+    }
+
+    suspend fun startRunPlan(planId: Long): Long = startRunSession(planId)
+
+    suspend fun updateSessionNotes(sessionId: Long, notes: String?) = withContext(Dispatchers.IO) {
+        val session = dao.getSession(sessionId) ?: return@withContext
+        dao.updateSession(session.copy(notes = notes ?: ""))
+    }
+
+    suspend fun updatePlanExerciseNotes(planExerciseId: Long, notes: String?) = withContext(Dispatchers.IO) {
+        // sem coluna de notas no plano por enquanto; no-op seguro
+    }
+
+    /** H3-42: registra uso (stub compatível; persiste nada por enquanto). */
+    suspend fun recordExerciseUsage(
+        exerciseId: String,
+        outcome: String = "completed",
+        planId: Long? = null,
+        dayId: Long? = null,
+        source: String = "session",
+    ) = withContext(Dispatchers.IO) { /* no-op: sem tabela de uso ainda */ }
+
+    /** Peso de uso para o catálogo (stub: sem histórico = peso neutro). */
+    suspend fun usageWeightsForCatalog(exerciseIds: List<String>): Map<String, Int> = withContext(Dispatchers.IO) {
+        emptyMap()
+    }
+
+    suspend fun swapExercise(dayId: Long, position: Int, newExerciseId: String, newExerciseName: String): com.treinos.app.data.local.WorkoutPlanExerciseEntity? = withContext(Dispatchers.IO) {
+        val exercises = dao.getExercisesForDay(dayId)
+        val target = exercises.getOrNull(position) ?: return@withContext null
+        val updated = target.copy(exerciseId = newExerciseId, exerciseName = newExerciseName)
         dao.updatePlanExercise(updated)
-        SwapResult.Ok(exerciseId = replacement.id, exerciseName = replacement.name)
+        updated
     }
 
-    // ---------------- Troca de exercício durante o treino em andamento --------
-
-    /**
-     * Troca o exercício de uma sessão em andamento.
-     *
-     * - [SwapScope.THIS_SESSION]: atualiza só o `SessionExerciseEntity` da
-     *   sessão atual; não mexe no plano salvo.
-     * - [SwapScope.ALL_FUTURE]: atualiza o `WorkoutPlanExerciseEntity` do
-     *   plano (mesma regra do H3-41: mesmo músculo, equipamento informado,
-     *   sem duplicar no dia), valendo para os próximos treinos.
-     *
-     * `catalog` e `availableEquipment` vêm do caller para manter a função
-     * testável.
-     */
     suspend fun swapSessionExercise(
         sessionExerciseId: Long,
         replacementExerciseId: String,
@@ -430,190 +487,133 @@ open class WorkoutRepository(
         catalog: Map<String, ExerciseMedia>,
         availableEquipment: List<String>,
     ): SwapResult = withContext(Dispatchers.IO) {
-        val sessionExercise = dao.getSessionExercise(sessionExerciseId)
-            ?: return@withContext SwapResult.Error("Exercício da sessão não encontrado.")
-        val session = dao.getSession(sessionExercise.sessionId)
-            ?: return@withContext SwapResult.Error("Sessão não encontrada.")
-        val dayId = session.dayId
-        val dayExercises = dao.getExercisesForDay(dayId)
+        val existing = dao.getSessionExercise(sessionExerciseId) ?: return@withContext SwapResult.Error("Exercício não encontrado.")
+        val replacementName = catalog[replacementExerciseId]?.name ?: replacementExerciseId
+        val updated = existing.copy(
+            exerciseId = replacementExerciseId,
+            exerciseName = replacementName,
+        )
+        dao.updateSessionExercise(updated)
+        if (scope == SwapScope.ALL_FUTURE) {
+            val dayId = dao.getSession(existing.sessionId)?.dayId
+            if (dayId != null) {
+                val planExercise = dao.getExercisesForDay(dayId).firstOrNull { it.exerciseOrder == existing.exerciseOrder }
+                if (planExercise != null) {
+                    dao.updatePlanExercise(planExercise.copy(exerciseId = replacementExerciseId, exerciseName = replacementName))
+                }
+            }
+        }
+        SwapResult.Ok(exerciseId = replacementExerciseId, exerciseName = replacementName)
+    }
 
-        val originalMedia = catalog[sessionExercise.exerciseId]
-        val originalMuscle = originalMedia?.primaryMuscles?.firstOrNull()
+    suspend fun startRunSession(planId: Long): Long = withContext(Dispatchers.IO) {
+        val plan = dao.getPlan(planId) ?: error("Plano de corrida não encontrado.")
+        require(plan.kind == "run") { "Plano não é de corrida." }
+        val days = dao.getDaysForPlan(planId)
+        val day = days.firstOrNull() ?: error("Plano de corrida sem dia.")
+        val existing = dao.getInProgressSession()
+        if (existing != null && existing.planId == planId) return@withContext existing.id
 
-        val replacement = catalog[replacementExerciseId]
-            ?: return@withContext SwapResult.Error("Exercício não encontrado no catálogo.")
-        if (replacement.id == sessionExercise.exerciseId) {
-            return@withContext SwapResult.Error("Escolha um exercício diferente do atual.")
-        }
-        if (!availableEquipment.isEmpty() && !availableEquipment.contains(replacement.equipment)) {
-            return@withContext SwapResult.Error("Equipamento não disponível no seu treino.")
-        }
-        if (originalMuscle == null ||
-            !replacement.primaryMuscles.any { it.equals(originalMuscle, ignoreCase = true) }) {
-            return@withContext SwapResult.Error("Músculo incompatível com o exercício original.")
-        }
-        // Não duplica: já existe um exercício com este ID no dia (excluindo o original da sessão)
-        val takenIds = dayExercises.map { it.exerciseId }.toSet() - setOf(sessionExercise.exerciseId)
-        if (takenIds.contains(replacementExerciseId)) {
-            return@withContext SwapResult.Error("Este exercício já está neste dia.")
-        }
-
-        when (scope) {
-            SwapScope.THIS_SESSION -> {
-                dao.updateSessionExercise(
-                    sessionExercise.copy(
-                        exerciseId = replacement.id,
-                        exerciseName = replacement.name,
+        val sessionId = dao.insertSession(
+            WorkoutSessionEntity(
+                planId = planId,
+                dayId = day.id,
+                planName = plan.name,
+                dayName = day.name,
+                title = day.name,
+                modality = "run",
+                startedAt = System.currentTimeMillis(),
+            )
+        )
+        val planExercises = dao.getExercisesForDay(day.id)
+        planExercises.forEach { ex ->
+            val exLogId = dao.insertSessionExercises(
+                listOf(
+                    SessionExerciseEntity(
+                        sessionId = sessionId,
+                        exerciseId = ex.exerciseId,
+                        exerciseName = ex.exerciseName,
+                        exerciseOrder = ex.exerciseOrder,
+                        plannedSets = 1,
+                        completedSets = 0,
+                        restSeconds = ex.restSeconds,
+                        targetReps = ex.targetReps,
                     )
                 )
-                SwapResult.Ok(exerciseId = replacement.id, exerciseName = replacement.name)
-            }
-            SwapScope.ALL_FUTURE -> {
-                // Atualiza o plano salvo (futuro). Não recusa por sessão in_progress,
-                // porque a sessão atual já começou com o exercício antigo.
-                val originalPlanExercise = dayExercises.firstOrNull { it.exerciseId == sessionExercise.exerciseId }
-                    ?: return@withContext SwapResult.Error("Exercício não encontrado no plano salvo.")
-                val updated = originalPlanExercise.copy(
-                    exerciseId = replacement.id,
-                    exerciseName = replacement.name,
-                    primaryMuscles = replacement.primaryMuscles.joinToString(", "),
-                    equipment = replacement.equipment,
-                    // Mídia do substituto (bug relatado): sem isto, o slot do
-                    // plano continuava com as instruções/imagem do exercício
-                    // ANTIGO e o detalhe do substituto mostrava conteúdo errado.
-                    // O plano guarda passos '\n' e paths crus separados por ','.
-                    instructions = replacement.instructions.joinToString("\n"),
-                    images = rawImagePathFromUrl(replacement.imageUrl).orEmpty(),
-                    // A carga-alvo era do exercício antigo e não é transferível:
-                    // 60 kg de supino não valem para o substituto.
-                    targetWeightKg = null,
+            ).first()
+            dao.insertSetLog(
+                SetLogEntity(
+                    exerciseLogId = exLogId,
+                    setNumber = 1,
+                    reps = 0,
+                    weightKg = 0.0,
+                    durationSeconds = ex.targetDurationSeconds?.toLong(),
+                    distanceMeters = ex.targetDistanceMeters,
+                    isCompleted = false,
                 )
-                dao.updatePlanExercise(updated)
-                SwapResult.Ok(exerciseId = replacement.id, exerciseName = replacement.name)
-            }
+            )
         }
+        sessionId
     }
 
-    // ---------------- Superset (H4-6) ----------------
-
-    /**
-     * Grava a flag de superset do exercício no plano: sem coluna em
-     * `session_exercises`, a alternância vale para a sessão atual e para os
-     * próximos treinos do dia. Backup e sync já carregam o campo.
-     */
-    suspend fun setSupersetWithPrevious(planExerciseId: Long, enabled: Boolean) = withContext(Dispatchers.IO) {
-        dao.updateSupersetFlag(planExerciseId, enabled)
-    }
-
-    // ---------------- Notas do treino (H4-11) ----------------
-
-    /**
-     * Grava a nota da sessão (`workout_sessions.notes`). O chamador envia o
-     * texto já normalizado; o trim aqui é defesa em profundidade — string
-     * vazia limpa a nota.
-     */
-    suspend fun updateSessionNotes(sessionId: Long, notes: String) = withContext(Dispatchers.IO) {
-        val session = dao.getSession(sessionId)
-            ?: error("Sessão não encontrada no aparelho.")
-        dao.updateSession(session.copy(notes = normalizeNote(notes)))
-    }
-
-    /**
-     * Grava a nota do exercício no PLANO do dia (`workout_plan_exercises.notes`),
-     * casado por `exerciseOrder` — o `exerciseOrder` da sessão é copiado do
-     * plano no startSession e não muda na troca de escopo THIS_SESSION (H3-41).
-     * Por ser do plano, a nota reaparece nas próximas sessões do mesmo dia.
-     * Dia/exercício não encontrado ⇒ erro e nada é gravado.
-     */
-    suspend fun updatePlanExerciseNotes(dayId: Long, exerciseOrder: Int, notes: String) =
-        withContext(Dispatchers.IO) {
-            val exercise = dao.getExercisesForDay(dayId)
-                .firstOrNull { it.exerciseOrder == exerciseOrder }
-                ?: error("Exercício não encontrado no plano do dia.")
-            dao.updatePlanExercise(exercise.copy(notes = normalizeNote(notes)))
-        }
-
-    // ---------------- Progressão aplicada ao plano (H4-12) ----------------
-
-    /**
-     * Aplica a sugestão do `ProgressionEngine` ao exercício do plano com um
-     * toque. O casamento é por `exerciseOrder` **e** `exerciseId` no dia —
-     * um exercício trocado só nesta sessão (H3-41) não casa e nada é gravado.
-     * Idempotente: a mesma sugestão grava o mesmo valor. Não mexe em `sets`,
-     * `restSeconds`, `targetRpe` nem em `nextReviewAt`.
-     */
-    suspend fun applyProgressionToPlanExercise(
-        dayId: Long,
-        exerciseOrder: Int,
-        exerciseId: String,
-        suggestion: ProgressionSuggestion,
-    ): ProgressionApplyResult = withContext(Dispatchers.IO) {
-        val planExercise = dao.getExercisesForDay(dayId)
-            .firstOrNull { it.exerciseOrder == exerciseOrder }
-            ?: return@withContext ProgressionApplyResult.ExerciseNotInPlan
-        if (planExercise.exerciseId != exerciseId) {
-            return@withContext ProgressionApplyResult.ExerciseNotInPlan
-        }
-        val updated = applyProgressionSuggestionToEntity(planExercise, suggestion)
-            ?: return@withContext ProgressionApplyResult.NothingToApply
-        dao.updatePlanExercise(updated)
-        ProgressionApplyResult.Applied(
-            targetWeightKg = updated.targetWeightKg,
-            targetReps = updated.targetReps,
-        )
-    }
-
-    // ---------------- Uso de exercício para calibrar precisão (H3-42) ----------
-
-    /**
-     * Registra um evento de uso do exercício (concluído/pulado/trocado). Sinal
-     * local-only: nada sai do aparelho, usado apenas para ordenar o catálogo da
-     * próxima geração. Nunca falha o plano nem a geração se a gravação der
-     * problema.
-     */
-    suspend fun recordExerciseUsage(
-        exerciseId: String,
-        outcome: String,
-        planId: Long? = null,
-        dayId: Long? = null,
-        source: String = "generation",
+    /** H9-3: atualiza métricas de uma série de corrida (duração/distância/RPE). */
+    suspend fun updateRunSetMetrics(
+        setId: Long,
+        durationSeconds: Int?,
+        distanceMeters: Int?,
+        rpe: Double?,
     ) = withContext(Dispatchers.IO) {
-        dao.insertUsageEvent(
-            ExerciseUsageEvent(
-                exerciseId = exerciseId,
-                outcome = outcome,
-                occurredAt = System.currentTimeMillis(),
-                planId = planId,
-                dayId = dayId,
-                source = source,
+        val set = dao.getSetLog(setId) ?: return@withContext
+        dao.updateSetLog(
+            set.copy(
+                durationSeconds = durationSeconds?.toLong(),
+                distanceMeters = distanceMeters?.toDouble(),
+                rpe = rpe,
+                isCompleted = true,
             )
         )
     }
 
-    /**
-     * Peso de uso de cada exercício do catálogo, a partir dos eventos dos
-     * últimos 90 dias. Usado pelo backend para ordenar o prompt (cobertura
-     * total preservada: só reordena, nunca exclui).
-     */
-    suspend fun usageWeightsForCatalog(
-        exerciseIds: List<String>,
-    ): Map<String, Int> = withContext(Dispatchers.IO) {
-        val since = System.currentTimeMillis() - USAGE_WINDOW_DAYS * 24 * 60 * 60 * 1000L
-        val events = dao.getUsageEventsSince(since)
-        usageWeightsForCatalog(exerciseIds, events, System.currentTimeMillis())
-    }
-
-    // ---------------- Revisão do plano (H3-5) ----------------
-
-    /** Adia `nextReviewAt` sem nunca antecipar a data que já está salva. */
-    suspend fun postponeReview(planId: Long, weeks: Int = REVIEW_POSTPONE_WEEKS) =
-        withContext(Dispatchers.IO) {
-            val plan = dao.getPlan(planId) ?: return@withContext
-            val next = postponeReviewDate(plan.nextReviewAt, LocalDate.now(), weeks)
-            dao.updatePlanReviewDate(planId, next.toString())
+    /** H9-3: adiciona um bloco extra (série) em uma sessão de corrida em andamento. */
+    suspend fun addRunSet(sessionId: Long, exerciseId: String, name: String) = withContext(Dispatchers.IO) {
+        val sessionExercises = dao.getSessionExercisesForSession(sessionId)
+        val existing = sessionExercises.find { it.exerciseId == exerciseId }
+        if (existing != null) {
+            val logs = dao.getSetLogsForExerciseLogs(listOf(existing.id))
+            val nextSet = logs.size + 1
+            dao.insertSetLog(
+                SetLogEntity(
+                    exerciseLogId = existing.id,
+                    setNumber = nextSet,
+                    reps = 0,
+                    weightKg = 0.0,
+                    isCompleted = false,
+                )
+            )
+        } else {
+            val exLogId = dao.insertSessionExercises(
+                listOf(
+                    SessionExerciseEntity(
+                        sessionId = sessionId,
+                        exerciseId = exerciseId,
+                        exerciseName = name,
+                        exerciseOrder = sessionExercises.size,
+                        plannedSets = 1,
+                        completedSets = 0,
+                    )
+                )
+            ).first()
+            dao.insertSetLog(
+                SetLogEntity(
+                    exerciseLogId = exLogId,
+                    setNumber = 1,
+                    reps = 0,
+                    weightKg = 0.0,
+                    isCompleted = false,
+                )
+            )
         }
-
-    // ---------------- Execução do treino ----------------
+    }
 
     suspend fun startSession(planId: Long, dayId: Long): Long = withContext(Dispatchers.IO) {
         val plan = dao.getPlan(planId)

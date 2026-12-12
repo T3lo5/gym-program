@@ -54,6 +54,12 @@ interface WorkoutDao {
     @Query("SELECT * FROM workout_plans WHERE kind = :kind AND isActive = 1 ORDER BY updatedAt DESC LIMIT 1")
     suspend fun getActivePlanByKind(kind: String): WorkoutPlanEntity?
 
+    @Query("SELECT * FROM workout_plans WHERE kind = :kind ORDER BY updatedAt DESC")
+    fun observePlansByKind(kind: String): Flow<List<WorkoutPlanEntity>>
+
+    @Query("SELECT * FROM workout_plans WHERE kind = :kind ORDER BY updatedAt DESC")
+    suspend fun getPlansByKind(kind: String): List<WorkoutPlanEntity>
+
     @Query("SELECT * FROM workout_days WHERE planId = :planId ORDER BY dayOrder")
     suspend fun getDaysForPlan(planId: Long): List<WorkoutDayEntity>
 
@@ -62,6 +68,10 @@ interface WorkoutDao {
 
     @Query("SELECT * FROM workout_sessions WHERE dayId = :dayId AND status = 'in_progress'")
     suspend fun getInProgressSessionForDay(dayId: Long): WorkoutSessionEntity?
+
+    /** Sessão em andamento mais recente (qualquer plano). */
+    @Query("SELECT * FROM workout_sessions WHERE status = 'in_progress' ORDER BY startedAt DESC LIMIT 1")
+    suspend fun getInProgressSession(): WorkoutSessionEntity?
 
     /** H8-1: última sessão em andamento (qualquer dia) para o widget. */
     @Query("SELECT * FROM workout_sessions WHERE status = 'in_progress' ORDER BY startedAt DESC LIMIT 1")
@@ -73,6 +83,9 @@ interface WorkoutDao {
     /** Atualiza uma linha de exercício de plano existente (H3-41: troca de exercício). */
     @Update
     suspend fun updatePlanExercise(exercise: WorkoutPlanExerciseEntity): Int
+
+    @Query("UPDATE workout_plan_exercises SET notes = :notes WHERE id = :id")
+    suspend fun updatePlanExerciseNotes(id: Long, notes: String?)
 
     /** H4-6: liga/desliga o superset com o exercício anterior no plano. */
     @Query("UPDATE workout_plan_exercises SET isSupersetWithPrevious = :enabled WHERE id = :id")
@@ -232,6 +245,12 @@ interface WorkoutDao {
         }
         return planId
     }
+
+    @Query("DELETE FROM workout_plan_exercises WHERE dayId IN (SELECT id FROM workout_days WHERE planId = :planId)")
+    suspend fun deletePlanExercisesForPlan(planId: Long)
+
+    @Query("DELETE FROM workout_days WHERE planId = :planId")
+    suspend fun deletePlanDaysForPlan(planId: Long)
 
     /** Apaga o plano; dias e exercícios caem em CASCADE. Sessões não têm FK e ficam. */
     @Query("DELETE FROM workout_plans WHERE id = :planId")

@@ -51,6 +51,7 @@ import com.treinos.app.ui.screens.LogActivityScreen
 import com.treinos.app.ui.screens.MeasurementsScreen
 import com.treinos.app.ui.screens.MobilityScreen
 import com.treinos.app.ui.screens.RunWorkoutScreen
+import com.treinos.app.ui.screens.RunPlanBuilderScreen
 import com.treinos.app.ui.screens.SettingsScreen
 import com.treinos.app.ui.screens.WorkoutScreen
 import com.treinos.app.ui.gamification.GamificationScreen
@@ -157,6 +158,8 @@ fun TreinosApp(viewModel: AppViewModel) {
     val isUpdatingCatalog by viewModel.isUpdatingCatalog.collectAsStateWithLifecycle()
     val catalogMessage by viewModel.catalogMessage.collectAsStateWithLifecycle()
     val activityPrefill by viewModel.activityPrefill.collectAsStateWithLifecycle()
+    val runPlanBuilder by viewModel.runPlanBuilder.collectAsStateWithLifecycle()
+    val runPlanEditorPlanId by viewModel.runPlanEditorPlanId.collectAsStateWithLifecycle()
     val progressionSuggestions by viewModel.progressionSuggestions.collectAsStateWithLifecycle()
     // H4-12: sugestão aplicável ao plano e carga-alvo já aplicada.
     val applicableProgressions by viewModel.applicableProgressions.collectAsStateWithLifecycle()
@@ -508,6 +511,11 @@ fun TreinosApp(viewModel: AppViewModel) {
             ) { targetScreen ->
                 when (targetScreen) {
                 Screen.Home -> HomeScreen(
+                    runPlans = plans.filter { it.plan.kind == "run" },
+                    onOpenRunPlanBuilder = viewModel::openRunPlanBuilder,
+                    onStartRunPlan = viewModel::startRunPlan,
+                    onEditRunPlan = viewModel::openRunPlanBuilder,
+                    onDeleteRunPlan = viewModel::deleteRunPlan,
                     plan = plan,
                     inProgressSession = inProgressSession,
                     sessions = sessions,
@@ -651,6 +659,28 @@ fun TreinosApp(viewModel: AppViewModel) {
                     onEditSessionNote = viewModel::updateSessionNotes,
                     onEditExerciseNote = viewModel::updateExerciseNotes,
                 )
+
+                Screen.RunPlanBuilder -> {
+                    val editing = runPlanEditorPlanId
+                    val runPlans = plans.filter { it.plan.kind == "run" }
+                    val plan = editing?.let { id -> runPlans.firstOrNull { it.plan.id == id } }
+                    RunPlanBuilderScreen(
+                        initialName = plan?.plan?.name ?: "",
+                        initialBlocks = plan?.let { p ->
+                            p.days.firstOrNull()?.exercises?.map { ex ->
+                                com.treinos.app.data.LocalRunBlock(
+                                    exerciseId = ex.exerciseId,
+                                    name = ex.exerciseName ?: ex.exerciseId,
+                                    durationSeconds = ex.targetDurationSeconds,
+                                    distanceMeters = ex.targetDistanceMeters?.toInt(),
+                                    notes = ex.notes,
+                                )
+                            } ?: emptyList()
+                        } ?: emptyList(),
+                        onBack = viewModel::closeRunPlanBuilder,
+                        onSave = { name, blocks -> viewModel.saveRunPlan(name, blocks) },
+                    )
+                }
 
                 Screen.RunWorkout -> RunWorkoutScreen(
                     state = activeSessionState,

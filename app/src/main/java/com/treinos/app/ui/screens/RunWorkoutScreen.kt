@@ -24,6 +24,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -142,6 +143,8 @@ private fun RunWorkoutForm(
     planTarget: RunPlanTarget?,
     onFinish: (sessionId: Long, input: RunLogInput) -> Unit,
     onLeave: () -> Unit,
+    onUpdateSet: (setId: Long, durationSeconds: Int?, distanceMeters: Int?, rpe: Double?) -> Unit = { _, _, _, _ -> },
+    onAddSet: (exerciseId: Long) -> Unit = {},
 ) {
     var durationMinutes by rememberSaveable { mutableStateOf("") }
     var distanceKm by rememberSaveable { mutableStateOf("") }
@@ -151,6 +154,10 @@ private fun RunWorkoutForm(
     var rpeError by rememberSaveable { mutableStateOf<String?>(null) }
     var pace by rememberSaveable { mutableStateOf<String?>(null) }
     var showDiscardConfirm by rememberSaveable { mutableStateOf(false) }
+    var editingSetId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var editDurationMin by rememberSaveable { mutableStateOf("") }
+    var editDistanceKm by rememberSaveable { mutableStateOf("") }
+    var editRpe by rememberSaveable { mutableStateOf("") }
     val context = LocalContext.current
     var trackingActive by rememberSaveable { mutableStateOf(false) }
     var trackingState by remember { mutableStateOf(RunTrackingState()) }
@@ -465,6 +472,37 @@ private fun RunWorkoutForm(
                 }
             }
 
+            // H9-3: séries/blocos da sessão (editar/adicionar no aparelho).
+            session.exercises.forEach { ex ->
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = TreinosSpacing.spaceM),
+                    verticalArrangement = Arrangement.spacedBy(TreinosSpacing.spaceXs),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(text = ex.exercise.exerciseName, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                        TextButton(onClick = { onAddSet(ex.exercise.id) }) { Text(stringResource(R.string.run_set_add)) }
+                    }
+                    ex.sets.forEach { set ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            val dist = set.distanceMeters?.let { String.format("%.2f km", it / 1000.0) } ?: "-"
+                            val dur = set.durationSeconds?.let { "${it / 60} min" } ?: "-"
+                            Text(text = "${set.setNumber}  ·  $dist  ·  $dur  ·  RPE ${set.rpe?.toInt() ?: "-"}", style = MaterialTheme.typography.bodySmall)
+                            TextButton(onClick = { editingSetId = set.id }) { Text(stringResource(R.string.action_edit)) }
+                        }
+                    }
+                }
+            }
+
             Button(
                 onClick = {
                     compute()
@@ -476,26 +514,33 @@ private fun RunWorkoutForm(
                         val routePolyline = trackingState.route
                             .joinToString(";") { "${it.latitude},${it.longitude}" }
                             .takeIf { it.isNotBlank() }
-                        onFinish(
-                            session.session.id,
-                            RunLogInput(
-                                durationSeconds = dur.toLong() * 60,
-                                distanceKm = parseDistanceKm(distanceKm) ?: liveDistanceKm,
-                                rpe = parseDraftNumber(rpe),
-                                routePolyline = routePolyline,
-                                avgHeartRate = null,
-                                maxHeartRate = null,
-                            ),
-                        )
+                        val km = parseDistanceKm(distanceKm) ?: liveDistanceKm
+                        val rpeValue = parseDraftNumber(rpe)
+                        if (editingSetId != null) {
+                            onUpdateSet(editingSetId!!, (dur * 60).takeIf { it > 0 }, km?.let { (it * 1000).toInt() }, rpeValue)
+                            editingSetId = null
+                            durationMinutes = ""
+                            distanceKm = ""
+                            rpe = ""
+                        } else {
+                            onFinish(
+                                session.session.id,
+                                RunLogInput(
+                                    durationSeconds = dur.toLong() * 60,
+                                    distanceKm = km,
+                                    rpe = rpeValue,
+                                    routePolyline = routePolyline,
+                                    avgHeartRate = null,
+                                    maxHeartRate = null,
+                                ),
+                            )
+                        }
                     }
                 },
                 enabled = durationError == null && distanceError == null && rpeError == null,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = TreinosSpacing.spaceM)
-                    .minimumInteractiveComponentSize(),
+                modifier = Modifier.padding(top = TreinosSpacing.spaceM),
             ) {
-                Text(stringResource(R.string.run_finish))
+                Text(if (editingSetId != null) stringResource(R.string.workout_set_dialog_save_changes) else stringResource(R.string.run_finish))
             }
 
             TextButton(

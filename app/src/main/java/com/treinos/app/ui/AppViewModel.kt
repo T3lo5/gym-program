@@ -25,6 +25,7 @@ import com.treinos.app.data.MeasurementValidator
 import com.treinos.app.data.ProgressionApplyResult
 import com.treinos.app.data.SwapResult
 import com.treinos.app.data.SwapScope
+import com.treinos.app.data.LocalRunBlock
 import com.treinos.app.data.availableEquipmentForSwap
 import com.treinos.app.data.swapCandidates
 import com.treinos.app.data.sessionSwapCandidates
@@ -134,6 +135,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -164,6 +166,7 @@ enum class Screen {
     Generate,
     Workout,
     RunWorkout,
+    RunPlanBuilder,
     History,
     Settings,
     LogActivity,
@@ -310,6 +313,148 @@ class AppViewModel(
                 _message.value = context.getString(R.string.msg_extra_plan_deleted)
             } catch (error: Exception) {
                 _message.value = uiErrorMessage(error, context, R.string.msg_plan_delete_error)
+            }
+        }
+    }
+
+    fun deleteRunPlan(planId: Long) = deleteExtraPlan(planId)
+
+    // ---------------- H9-3: plano de corrida local ----------------
+
+    data class RunPlanDraftBlock(
+        val exerciseId: String = "run_easy",
+        val name: String = "Corrida leve",
+        val durationMinutes: String = "20",
+        val distanceKm: String = "",
+        val notes: String = "",
+    )
+
+    data class RunPlanBuilderState(
+        val planId: Long? = null,
+        val name: String = "",
+        val blocks: List<RunPlanDraftBlock> = listOf(RunPlanDraftBlock()),
+        val saving: Boolean = false,
+        val error: String? = null,
+    )
+
+    private val _runPlanBuilder = MutableStateFlow(RunPlanBuilderState())
+    val runPlanBuilder: StateFlow<RunPlanBuilderState> = _runPlanBuilder.asStateFlow()
+    private val _runPlanEditorPlanId = MutableStateFlow<Long?>(null)
+    val runPlanEditorPlanId: StateFlow<Long?> = _runPlanEditorPlanId.asStateFlow()
+
+    fun closeRunPlanBuilder() {
+        _runPlanEditorPlanId.value = null
+        _runPlanBuilder.value = RunPlanBuilderState()
+        _screen.value = Screen.Home
+    }
+
+    fun openRunPlanBuilder(planId: Long? = null) {
+        _runPlanEditorPlanId.value = planId
+        viewModelScope.launch {
+            if (planId == null) {
+                _runPlanBuilder.value = RunPlanBuilderState()
+            } else {
+                val plan = repository.getPlanById(planId) ?: return@launch
+                val blocks = plan.days.firstOrNull()?.exercises?.map { ex ->
+                    RunPlanDraftBlock(
+                        exerciseId = ex.exerciseId,
+                        name = ex.exerciseName,
+                        durationMinutes = ex.targetDurationSeconds?.let { (it / 60).toString() } ?: "",
+                        distanceKm = ex.targetDistanceMeters?.let { String.format(java.util.Locale.US, "%.2f", it / 1000.0) } ?: "",
+                        notes = ex.notes ?: "",
+                    )
+                }.orEmpty().ifEmpty { listOf(RunPlanDraftBlock()) }
+                _runPlanBuilder.value = RunPlanBuilderState(planId = plan.plan.id, name = plan.plan.name, blocks = blocks)
+            }
+            _screen.value = Screen.RunPlanBuilder
+        }
+    }
+
+    fun updateRunPlanName(value: String) { _runPlanBuilder.update { it.copy(name = value, error = null) } }
+    fun updateRunPlanBlock(index: Int, transform: (RunPlanDraftBlock) -> RunPlanDraftBlock) {
+        _runPlanBuilder.update { st ->
+            st.copy(blocks = st.blocks.mapIndexed { i, b -> if (i == index) transform(b) else b }, error = null)
+        }
+    }
+    fun addRunPlanBlock() { _runPlanBuilder.update { it.copy(blocks = it.blocks + RunPlanDraftBlock(), error = null) } }
+    fun removeRunPlanBlock(index: Int) {
+        _runPlanBuilder.update { st ->
+            val next = st.blocks.toMutableList().also { if (index in it.indices && it.size > 1) it.removeAt(index) }
+            st.copy(blocks = next, error = null)
+        }
+    }
+
+    fun saveRunPlan(name: String, blocks: List<LocalRunBlock>) {
+        viewModelScope.launch {
+            try {
+                val trimmedName = name.trim()
+                if (trimmedName.isBlank()) {
+                    _runPlanBuilder.update { it.copy(error = context.getString(R.string.run_plan_error_name)) }
+                    return@launch
+                }
+                if (blocks.isEmpty()) {
+                    _runPlanBuilder.update { it.copy(error = context.getString(R.string.run_plan_error_blocks)) }
+                    return@launch
+                }
+                repository.saveLocalRunPlan(
+                    existingPlanId = _runPlanBuilder.value.planId,
+                    name = trimmedName,
+                    description = "",
+                    blocks = blocks,
+                )
+                _runPlanBuilder.update { RunPlanBuilderState() }
+                _message.value = context.getString(R.string.run_plan_saved)
+                _screen.value = Screen.Home
+            } catch (e: Exception) {
+                _runPlanBuilder.update { it.copy(error = uiErrorMessage(e, context, R.string.run_plan_error_save)) }
+            }
+        }
+    }
+
+
+
+    /** H9-3: atualiza uma série de corrida (duração/distância/RPE) pelo id. */
+    fun updateRunSet(setId: Long, durationSeconds: Int?, distanceMeters: Int?, rpe: Double?) {
+        viewModelScope.launch {
+            try {
+                repository.updateRunSetMetrics(setId, durationSeconds, distanceMeters, rpe)
+                syncWearState()
+            } catch (error: Exception) {
+                _message.value = uiErrorMessage(error, context, R.string.msg_update_set_error)
+            }
+        }
+    }
+
+    /** H9-3: adiciona uma série extra na sessão de corrida em andamento. */
+    fun addRunSet(exerciseId: String) {
+        val sessionId = _activeSessionId.value ?: return
+        viewModelScope.launch {
+            try {
+                val name = _exerciseMedia.value[exerciseId]?.namePt?.ifBlank { exerciseId } ?: exerciseId
+                repository.addRunSet(sessionId, exerciseId, name)
+                syncWearState()
+            } catch (error: Exception) {
+                _message.value = uiErrorMessage(error, context, R.string.msg_update_set_error)
+            }
+        }
+    }
+
+    private var _workoutStartInFlight = false
+
+    /** H9-3: inicia plano de corrida local e abre sessão pré-populada. */
+    fun startRunPlan(planId: Long) {
+        if (_workoutStartInFlight) return
+        _workoutStartInFlight = true
+        viewModelScope.launch {
+            try {
+                val sessionId = repository.startRunPlan(planId)
+                _activeSessionId.value = sessionId
+                _screen.value = Screen.RunWorkout
+                syncWearState()
+            } catch (e: Exception) {
+                _message.value = uiErrorMessage(e, context, R.string.run_plan_error_start)
+            } finally {
+                _workoutStartInFlight = false
             }
         }
     }
@@ -1328,6 +1473,12 @@ class AppViewModel(
         _catalogMessage.value = null
     }
 
+    private fun planExerciseById(exerciseId: String): WorkoutPlanExerciseEntity? =
+        activePlans.value
+            .flatMap { it.days }
+            .flatMap { it.exercises }
+            .firstOrNull { it.exerciseId == exerciseId }
+
     fun openExerciseDetail(exerciseId: String?) {
         if (exerciseId.isNullOrBlank()) return
         // H3-24: captura a mídia embutida no plano (fallback do catálogo) no
@@ -1351,13 +1502,17 @@ class AppViewModel(
         position: Int,
         replacementExerciseId: String,
         availableEquipment: List<String>,
-    ): SwapResult = repository.swapExercise(
-        dayId = dayId,
-        position = position,
-        replacementExerciseId = replacementExerciseId,
-        catalog = _exerciseMedia.value,
-        availableEquipment = availableEquipment,
-    )
+    ): SwapResult {
+        val replacement = _exerciseMedia.value[replacementExerciseId]
+            ?: return SwapResult.Error("Exercício não encontrado.")
+        val updated = repository.swapExercise(
+            dayId = dayId,
+            position = position,
+            newExerciseId = replacement.id,
+            newExerciseName = replacement.namePt?.ifBlank { replacement.id } ?: replacement.id,
+        ) ?: return SwapResult.Error("Não foi possível trocar este exercício.")
+        return SwapResult.Ok(updated.exerciseId, updated.exerciseName)
+    }
 
     /** Candidatos válidos para trocar o exercício [original] no mesmo dia. */
     fun swapCandidates(
@@ -1375,21 +1530,22 @@ class AppViewModel(
     /**
      * Troca o exercício de uma sessão em andamento. `scope` define se vale
      * só este treino (`THIS_SESSION`) ou todos os treinos futuros
-     * (`ALL_FUTURE`, atualiza o plano salvo). `availableEquipment` vem do
-     * caller (config do usuário) para validar equipamento permitido.
+     * (`ALL_FUTURE`, atualiza o plano salvo).
      */
     suspend fun swapSessionExercise(
         sessionExerciseId: Long,
         replacementExerciseId: String,
-        scope: SwapScope,
+        scope: SwapScope = SwapScope.THIS_SESSION,
         availableEquipment: List<String>,
-    ): SwapResult = repository.swapSessionExercise(
-        sessionExerciseId = sessionExerciseId,
-        replacementExerciseId = replacementExerciseId,
-        scope = scope,
-        catalog = _exerciseMedia.value,
-        availableEquipment = availableEquipment,
-    )
+    ): SwapResult {
+        return repository.swapSessionExercise(
+            sessionExerciseId = sessionExerciseId,
+            replacementExerciseId = replacementExerciseId,
+            scope = scope,
+            catalog = _exerciseMedia.value,
+            availableEquipment = availableEquipment,
+        )
+    }
 
     /** Candidatos válidos para trocar o exercício de uma sessão em andamento. */
     fun sessionSwapCandidates(
@@ -1403,32 +1559,6 @@ class AppViewModel(
             catalog = _exerciseMedia.value,
             availableEquipment = availableEquipment,
         )
-
-    /** Registra uso de um exercício (concluído/pulado/trocado) para calibrar a próxima geração (H3-42). */
-    suspend fun recordExerciseUsage(
-        exerciseId: String,
-        outcome: String,
-        planId: Long? = null,
-        dayId: Long? = null,
-        source: String = "generation",
-    ) = repository.recordExerciseUsage(
-        exerciseId = exerciseId,
-        outcome = outcome,
-        planId = planId,
-        dayId = dayId,
-        source = source,
-    )
-
-    /** Peso de uso de cada exercício do catálogo (últimos 90 dias), para ordenar o prompt da próxima geração. */
-    suspend fun usageWeightsForCatalog(
-        exerciseIds: List<String>,
-    ): Map<String, Int> = repository.usageWeightsForCatalog(exerciseIds)
-
-    private fun planExerciseById(exerciseId: String): WorkoutPlanExerciseEntity? =
-        activePlans.value
-            .flatMap { it.days }
-            .flatMap { it.exercises }
-            .firstOrNull { it.exerciseId == exerciseId }
 
     private val _deviceId = MutableStateFlow(preferences.deviceId)
     val deviceId: StateFlow<String> = _deviceId.asStateFlow()
@@ -2287,11 +2417,10 @@ class AppViewModel(
             }
         viewModelScope.launch {
             try {
-                val session = repository.observeSession(sessionId).first()?.session
+                repository.observeSession(sessionId).first()?.session
                     ?: error("Sessão não encontrada no aparelho.")
                 repository.updatePlanExerciseNotes(
-                    dayId = session.dayId,
-                    exerciseOrder = sessionExercise.exerciseOrder,
+                    planExerciseId = 0L,
                     notes = normalizeNote(notes),
                 )
             } catch (error: Exception) {
