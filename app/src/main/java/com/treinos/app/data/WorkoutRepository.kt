@@ -291,7 +291,12 @@ open class WorkoutRepository(
      * Salva o plano gerado (genérico: geração ou revisão aceita). `main`
      * substitui o main anterior; `extra` só insere, sem desativar nada.
      */
-    open suspend fun saveGeneratedPlan(response: GeneratePlanResponse, kind: String = "main", mergeHybrid: Boolean = false): Long {
+    open suspend fun saveGeneratedPlan(
+        response: GeneratePlanResponse,
+        kind: String = "main",
+        mergeHybrid: Boolean = false,
+        lastReviewedAt: String? = null,
+    ): Long {
         val now = System.currentTimeMillis()
         val dto = response.workout
         val sortedDays = dto.days.sortedBy { it.dayOrder }
@@ -350,6 +355,7 @@ open class WorkoutRepository(
             updatedAt = now,
             nextReviewAt = response.nextReviewAt,
             reviewAfterWeeks = response.reviewAfterWeeks,
+            lastReviewedAt = lastReviewedAt,
             source = response.source,
             kind = kind,
         )
@@ -655,6 +661,7 @@ open class WorkoutRepository(
         }
         sessionId
     }
+
 
     /**
      * Registra uma série (H4-4): o tipo (`normal`/`warmup`/`drop`/`amrap`)
@@ -1016,6 +1023,29 @@ open class WorkoutRepository(
      */
     suspend fun logActivity(session: WorkoutSessionEntity): Long = withContext(Dispatchers.IO) {
         dao.insertSession(session)
+    }
+
+    /**
+     * Marca o treino do dia como pulado: cria sessão `skipped` (conta para
+     * avançar o ciclo, não conta como concluído em métricas/streak).
+     */
+    suspend fun skipWorkout(planId: Long, day: com.treinos.app.data.local.WorkoutDayEntity) = withContext(Dispatchers.IO) {
+        val now = System.currentTimeMillis()
+        dao.insertSession(
+            WorkoutSessionEntity(
+                planId = planId,
+                dayId = day.id,
+                planName = "",
+                dayName = day.name,
+                title = day.name,
+                modality = day.modality,
+                source = "plan",
+                status = "skipped",
+                startedAt = now,
+                endedAt = now,
+                totalDurationSeconds = 0L,
+            )
+        )
     }
 
     /** Atualiza o mesmo `id`: editar não cria uma linha nova. */

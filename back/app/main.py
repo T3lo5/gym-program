@@ -66,7 +66,7 @@ from .run_templates import template_for
 # Config
 SENSENOVA_API_KEY = os.getenv("SENSENOVA_API_KEY")
 SENSENOVA_BASE_URL = os.getenv("SENSENOVA_BASE_URL", "https://token.sensenova.ai/v1")
-MODEL_ID = os.getenv("MODEL_ID", "sensenova-6.8-flash")
+MODEL_ID = os.getenv("MODEL_ID", "sensenova-6.9-flash")
 MDNS_ENABLED = os.getenv("MDNS_ENABLED", "true").strip().lower() not in {"0", "false", "no"}
 API_TOKEN = os.getenv("API_TOKEN")
 PUBLIC_BASE_URL = os.getenv("PUBLIC_BASE_URL")
@@ -1320,7 +1320,15 @@ def _normalize_exercise_fields(raw_plan: Dict[str, Any]) -> None:
     clampamos para o range válido. Mutação in-place.
     """
     for day in raw_plan.get("days", []):
-        for ex in day.get("exercises", []):
+        for idx, ex in enumerate(day.get("exercises", []), start=1):
+            ex.setdefault("exerciseOrder", idx)
+            if not ex.get("targetReps"):
+                rmin = ex.get("repsMin", 8)
+                rmax = ex.get("repsMax", 12)
+                ex["targetReps"] = f"{rmin}-{rmax}"
+            # coerce targetReps to string (AI/app may send int)
+            if not isinstance(ex.get("targetReps"), str):
+                ex["targetReps"] = str(ex["targetReps"])
             rpe = ex.get("targetRpe")
             if isinstance(rpe, (int, float)):
                 if rpe < 5.0:
@@ -1851,6 +1859,47 @@ def build_review_ai_payload(
     }
 
 
+
+def _normalize_review_workout(plan: Dict[str, Any]) -> Dict[str, Any]:
+    """Normaliza o plano vindo do review (IA ou local) pro contrato do DTO.
+
+    O motor local (`review_plan`) devolve exercícios sem `exerciseOrder` e com
+    `targetReps` às vezes numérico; a IA também pode variar. Em vez de 500 por
+    validação Pydantic, alinhamos aqui: preenche/força tipos e recria a lista
+    de exercícios para manter a ordem e os campos exigidos.
+    """
+    out = copy.deepcopy(plan)
+    for day_index, day in enumerate(out.get("days") or []):
+        if day.get("dayOrder") is None:
+            day["dayOrder"] = day_index
+        exercises = day.get("exercises") or []
+        normalized = []
+        for exercise_index, ex in enumerate(exercises):
+            if not isinstance(ex, dict):
+                continue
+            item = dict(ex)
+            if item.get("exerciseOrder") is None:
+                item["exerciseOrder"] = exercise_index
+            tr = item.get("targetReps")
+            if tr is None:
+                rmin = item.get("repsMin", 8)
+                rmax = item.get("repsMax", 12)
+                item["targetReps"] = f"{int(rmin)}-{int(rmax)}"
+            else:
+                item["targetReps"] = str(tr)
+            for key in ("sets", "repsMin", "repsMax", "restSec", "exerciseOrder"):
+                val = item.get(key)
+                if val is not None:
+                    try:
+                        item[key] = int(val)
+                    except Exception:
+                        pass
+            normalized.append(item)
+        day["exercises"] = normalized
+    if not out.get("description"):
+        out["description"] = "Plano revisado com base no histórico."
+    return out
+
 async def _review_with_ai(
     plan: Dict[str, Any],
     history: Dict[str, Any],
@@ -1953,7 +2002,7 @@ async def review_plan_endpoint(request: GenerateReviewRequest):
 
     Regras determinísticas rodam sempre; com chave da IA e histórico, a IA
     acrescenta ajustes ao mesmo plano. Nada é salvo no backend e nada muda no
-    aparelho sem aceite explícito no app.
+    app sem aceite explícito no app.
     """
     base = review_plan(
         copy.deepcopy(request.plan),
@@ -1967,8 +2016,9 @@ async def review_plan_endpoint(request: GenerateReviewRequest):
         request.language,
         base,
     ) or base
+    workout_data = _normalize_review_workout(result.get("workout") or base.get("workout") or request.plan)
     return GenerateReviewResponse(
-        workout=WorkoutPlanDTO(**result["workout"]),
+        workout=WorkoutPlanDTO(**workout_data),
         changes=result.get("changes", []),
         source=result.get("source", "local"),
     )

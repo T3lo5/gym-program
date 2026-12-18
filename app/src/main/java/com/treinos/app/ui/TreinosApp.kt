@@ -125,6 +125,7 @@ fun TreinosApp(viewModel: AppViewModel) {
     // H3-53: resumo do treino recém-finalizado, exibido uma vez na Home.
     val postWorkoutSummary by viewModel.postWorkoutSummary.collectAsStateWithLifecycle()
     val pendingGenerationStatus by viewModel.pendingGenerationStatus.collectAsStateWithLifecycle()
+    val uiError by viewModel.uiError.collectAsStateWithLifecycle()
     val message by viewModel.message.collectAsStateWithLifecycle()
     val generateError by viewModel.generateError.collectAsStateWithLifecycle()
     val syncError by viewModel.syncError.collectAsStateWithLifecycle()
@@ -528,6 +529,7 @@ fun TreinosApp(viewModel: AppViewModel) {
                     onOpenStreak = viewModel::openCurrentHistory,
                     onSettings = viewModel::openSettings,
                     onStartDay = viewModel::startWorkout,
+                    onSkipToday = viewModel::skipTodayWorkout,
                     onResume = viewModel::resumeWorkout,
                     onAbandonWorkout = viewModel::abandonWorkout,
                     onLogActivity = viewModel::openLogActivity,
@@ -556,6 +558,8 @@ fun TreinosApp(viewModel: AppViewModel) {
                     onCancelPending = { scope.launch { viewModel.cancelGeneration() } },
                     onRetryPending = { viewModel.retryFromEnvelope() },
                     onDismissPending = { viewModel.dismissPendingGeneration() },
+                    uiError = uiError,
+                    onDismissUiError = viewModel::clearError,
                     // H3-53: card de conclusão do treino na Home.
                     postWorkoutSummary = postWorkoutSummary,
                     onDismissPostWorkoutSummary = viewModel::dismissPostWorkoutSummary,

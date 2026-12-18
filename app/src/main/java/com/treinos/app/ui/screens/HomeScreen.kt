@@ -7,13 +7,16 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -29,6 +32,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
@@ -46,11 +50,13 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -95,12 +101,14 @@ import com.treinos.app.ui.planVolumeLabel
 import com.treinos.app.ui.progression.REVIEW_POSTPONE_WEEKS
 import com.treinos.app.ui.reviewIsDue
 import com.treinos.app.ui.reviewStateDescription
+import com.treinos.app.ui.nextWorkoutSelector
 import com.treinos.app.ui.todaySessionSelector
 import com.treinos.app.ui.history.StreakSummary
 import com.treinos.app.ui.history.STATUS_COMPLETED
 import com.treinos.app.ui.history.buildStreak
 import com.treinos.app.ui.history.sessionDates
 import com.treinos.app.ui.UiState
+import com.treinos.app.ui.UiError
 import com.treinos.app.ui.components.BusyButton
 import com.treinos.app.ui.components.ConfirmationDialog
 import com.treinos.app.ui.components.ExerciseImage
@@ -130,6 +138,7 @@ fun HomeScreen(
     onOpenStreak: () -> Unit = {},
     onSettings: () -> Unit,
     onStartDay: (Long) -> Unit,
+    onSkipToday: () -> Unit = {},
     onResume: () -> Unit,
     onAbandonWorkout: () -> Unit = {},
     onLogActivity: () -> Unit,
@@ -164,6 +173,9 @@ fun HomeScreen(
     // H4-8: atalho "Peso e medidas" com o último peso registrado, se houver.
     onOpenMeasurements: () -> Unit = {},
     latestWeightKg: Double? = null,
+    // Erro de UI (geração/sync) — visível e dispensável.
+    uiError: UiError? = null,
+    onDismissUiError: () -> Unit = {},
     // H9-3: planos de corrida criados no aparelho.
     runPlans: List<WorkoutPlanWithDetails> = emptyList(),
     onOpenRunPlanBuilder: () -> Unit = {},
@@ -206,6 +218,27 @@ fun HomeScreen(
     // H3-28: o treino de hoje vem de um seletor puro (testável em JVM).
     val todaySession = remember(plan, todayWeekday) {
         plan?.let { todaySessionSelector(it.days, todayWeekday) }
+    }
+    // Próximo treino real: última sessão concluída/pulada -> próximo dayOrder; fallback weekday.
+    val nextWorkoutDay = remember(plan, sessions, todayWeekday) {
+        plan?.let {
+            val lastDoneDayId = sessions
+                .filter { (it.session.status == "completed" || it.session.status == "skipped") && it.session.planId == plan.plan.id }
+                .maxByOrNull { it.session.endedAt ?: it.session.startedAt }
+                ?.session?.dayId
+            nextWorkoutSelector(it.days, todayWeekday, lastDoneDayId)
+        }
+    }
+
+    // Auto-poll geração em andamento: evita o estado "rodando" preso na Home.
+    LaunchedEffect(pendingGeneration?.jobId, pendingGenerationStatus) {
+        val active = pendingGeneration != null &&
+            pendingGenerationStatus != "failed" &&
+            pendingGenerationStatus != "cancelled"
+        if (active) {
+            delay(4000)
+            onRefreshPending()
+        }
     }
 
     // H4-13: sequência de treinos — dias com sessão concluída (qualquer
@@ -250,11 +283,33 @@ fun HomeScreen(
                     PendingGenerationCard(
                         envelope = it,
                         status = pendingGenerationStatus,
-                        onRefresh = onRefreshPending,
-                        onCancel = onCancelPending,
                         onRetry = onRetryPending,
                         onDismiss = onDismissPending,
+                        onRefresh = onRefreshPending,
+                        onCancel = onCancelPending,
                     )
+                }
+            }
+
+            // Erro de geração/sync — visível, acionável, dispensável.
+            uiError?.let { err ->
+                item {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+                    ) {
+                        Column(
+                            Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text(err.title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onErrorContainer)
+                            Text(err.message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Spacer(Modifier.weight(1f))
+                                TextButton(onClick = onDismissUiError) { Text(stringResource(R.string.common_got_it)) }
+                            }
+                        }
+                    }
                 }
             }
 
@@ -271,14 +326,21 @@ fun HomeScreen(
             // H6-5 regra 6: o herói "Hoje" vem logo após o treino em andamento.
             // Com geração pendente ativa, a ordem resumo → pendente → herói se
             // mantém (os dois cards acima continuam na frente).
-            if (plan != null && todaySession != null && todaySession !is TodaySession.Rest) {
-                item { TodayHeroCard(todaySession, onStartDay) }
-            }
-
-            // Último treino concluído — ação secundária dominante, logo após "Hoje".
+            // Último treino concluído (também usado pelo herói para resolver "pular").
             val lastCompleted = sessions
                 .filter { it.session.status == "completed" }
                 .maxByOrNull { it.session.endedAt ?: it.session.startedAt }
+
+            // Herói usa o próximo treino real (ciclo/histórico) — não o weekday "cego".
+            if (plan != null && nextWorkoutDay != null) {
+                item {
+                    TodayHeroCard(
+                        today = nextWorkoutDay,
+                        onStartDay = onStartDay,
+                        onSkip = onSkipToday,
+                    )
+                }
+            }
             if (lastCompleted != null) {
                 item {
                     LastWorkoutCard(
@@ -301,6 +363,66 @@ fun HomeScreen(
             } else {
                 item { MeasurementsShortcutCard(latestWeightKg, onOpenMeasurements) }
             }
+
+
+            if (plan == null) {
+                item {
+                    Card(modifier = Modifier.fillMaxWidth()) {
+                        Column(
+                            modifier = Modifier.padding(TreinosSpacing.spaceXL),
+                            verticalArrangement = Arrangement.spacedBy(TreinosSpacing.spaceM),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.home_empty_title),
+                                style = MaterialTheme.typography.titleLarge,
+                            )
+                            Text(
+                                text = stringResource(R.string.home_empty_body),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Button(
+                                onClick = onGenerate,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .minimumInteractiveComponentSize(),
+                            ) {
+                                Text(stringResource(R.string.home_empty_cta))
+                            }
+                            Text(
+                                text = stringResource(R.string.home_footnote_privacy),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+
+                item { HomeQuickActions(onGenerate, onLogActivity, onOpenMobility) }
+            } else {
+                // H6-1/H6-5: plano flexível (Rest) não renderiza herói; quando
+                // há sessão, o herói já foi emitido logo após o InProgressCard.
+                item { HomeQuickActions(onGenerate, onLogActivity, onOpenMobility) }
+
+                // Seletor de plano ativo: dropdown + botão de gerenciar
+                item { ActivePlanSelector(plans, plan, fallbackReasonLabel, onSelectPlan, onDeletePlan, onReviewNow) }
+
+                if (reviewIsDue(plan.plan.nextReviewAt)) {
+                    item {
+                        ReviewPlanCard(
+                            reviewDate = formatReviewDate(plan.plan.nextReviewAt).orEmpty(),
+                            onGenerate = onGenerate,
+                            onPostpone = { onPostponeReview(plan.plan.id) },
+                        )
+                    }
+                }
+
+                val cycle = planCycle
+                if (showDeloadNotice && cycle != null) {
+                    item {
+                        DeloadNoticeCard(week = cycle.week, onDismiss = onDismissDeloadNotice)
+                    }
+                }
 
             // H6-1: permissões em qualquer dia — o bloco estava aninhado por
             // acidente dentro do `if (todaySession != null)` e desaparecia em
@@ -337,92 +459,6 @@ fun HomeScreen(
                     )
                 }
             }
-
-            if (plan == null) {
-                item {
-                    Card(modifier = Modifier.fillMaxWidth()) {
-                        Column(
-                            modifier = Modifier.padding(TreinosSpacing.spaceXL),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            Text(
-                                text = stringResource(R.string.home_empty_title),
-                                style = MaterialTheme.typography.titleLarge,
-                            )
-                            Text(
-                                text = stringResource(R.string.home_empty_body),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            Button(onClick = onGenerate, modifier = Modifier.minimumInteractiveComponentSize()) {
-                                Text(stringResource(R.string.home_empty_cta))
-                            }
-                        }
-                    }
-                }
-
-                item { HomeQuickActions(onGenerate, onLogActivity, onOpenMobility) }
-
-                // H3-28: os parágrafos de rodapé só fazem sentido no empty state.
-                item {
-                    Text(
-                                text = stringResource(R.string.home_footnote_activity),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-
-                item {
-                    Text(
-                                text = stringResource(R.string.home_footnote_mobility),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-
-                item {
-                    Text(
-                                text = stringResource(R.string.home_footnote_privacy),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            } else {
-                // H6-1/H6-5: plano flexível (Rest) não renderiza herói; quando
-                // há sessão, o herói já foi emitido logo após o InProgressCard.
-                item { HomeQuickActions(onGenerate, onLogActivity, onOpenMobility) }
-
-                // Seletor de plano ativo: dropdown + botão de gerenciar
-                item { ActivePlanSelector(plans, plan, fallbackReasonLabel, onSelectPlan, onDeletePlan, onReviewNow) }
-
-                if (reviewIsDue(plan.plan.nextReviewAt)) {
-                    item {
-                        ReviewPlanCard(
-                            reviewDate = formatReviewDate(plan.plan.nextReviewAt).orEmpty(),
-                            onGenerate = onGenerate,
-                            onPostpone = { onPostponeReview(plan.plan.id) },
-                        )
-                    }
-                } else if (plan.plan.kind != "extra") {
-                    // H6-6 regra 1: com plano `main`, a revisão antecipada fica
-                    // sempre acessível — não só quando o prazo vence.
-                    item {
-                        EarlyReviewCard(
-                            reviewDate = formatReviewDate(plan.plan.nextReviewAt).orEmpty(),
-                            isReviewing = isReviewing,
-                            onReview = onReviewNow,
-                            onPostpone = { onPostponeReview(plan.plan.id) },
-                        )
-                    }
-                }
-
-                val cycle = planCycle
-                if (showDeloadNotice && cycle != null) {
-                    item {
-                        DeloadNoticeCard(week = cycle.week, onDismiss = onDismissDeloadNotice)
-                    }
-                }
 
                 if (presentTabs.isNotEmpty()) {
                     item {
@@ -608,6 +644,14 @@ private fun PendingGenerationCard(
     onDismiss: () -> Unit,
 ) {
     val isFailed = status == "failed"
+    val isRunning = status == "pending" || status == "running" || status == null
+    LaunchedEffect(envelope.jobId, isRunning) {
+        if (!isRunning) return@LaunchedEffect
+        while (true) {
+            delay(5_000)
+            onRefresh()
+        }
+    }
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = if (isFailed) CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer) else CardDefaults.cardColors(),
@@ -622,11 +666,23 @@ private fun PendingGenerationCard(
                 fontWeight = FontWeight.SemiBold,
                 color = if (isFailed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
             )
+            Text(
+                text = stringResource(R.string.home_pending_job, envelope.jobId.take(8)),
+                style = MaterialTheme.typography.labelSmall,
+                color = if (isFailed) MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.8f) else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             if (!isFailed) {
                 Text(
                     text = stringResource(R.string.home_pending_subtitulo_andamento),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (isFailed) {
+                Text(
+                    text = stringResource(R.string.home_pending_subtitulo_falhou),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onErrorContainer,
                 )
             }
             Row(
@@ -647,7 +703,7 @@ private fun PendingGenerationCard(
                     ) {
                         Text(stringResource(R.string.home_pending_btn_cancelar))
                     }
-                } else if (isFailed) {
+                } else {
                     Button(
                         onClick = onRetry,
                         modifier = Modifier.weight(1f),
@@ -660,12 +716,6 @@ private fun PendingGenerationCard(
                     ) {
                         Text(stringResource(R.string.home_pending_btn_descartar))
                     }
-                } else {
-                    StatusText(
-                        text = stringResource(R.string.home_pending_msg_sem_plano),
-                        isSuccess = false,
-                        modifier = Modifier.weight(1f),
-                    )
                 }
             }
         }
@@ -686,85 +736,72 @@ private fun modalityTabOf(kind: SessionKind): ModalityTab = when (kind) {
 
 
 /**
- * H3-28: card-herói do dia. Com sessão hoje, mostra o nome e "Iniciar" direto;
- * em dia de descanso, aponta a próxima sessão do plano.
- * H6-7: herói em superfície tonal da modalidade, número grande de séries,
- * gradiente sutil via container colorido.
+ * Próximo treino real (ciclo/histórico). Descanso não renderiza o CTA aqui.
  */
 @Composable
-private fun TodayHeroCard(today: TodaySession, onStartDay: (Long) -> Unit) {
+private fun TodayHeroCard(
+    today: TodaySession,
+    onStartDay: (Long) -> Unit,
+    onSkip: () -> Unit,
+) {
+    val heroDay = when (today) {
+        is TodaySession.Today -> today.days.firstOrNull { !it.day.isRestDay } ?: today.days.firstOrNull()
+        is TodaySession.Next -> today.days.firstOrNull { !it.day.isRestDay } ?: today.days.firstOrNull()
+        TodaySession.Rest -> null
+    } ?: return
+
+    val isToday = today is TodaySession.Today
+    val title = if (isToday) {
+        stringResource(R.string.home_hero_today, heroDay.day.name)
+    } else {
+        stringResource(R.string.home_hero_next, heroDay.day.name)
+    }
+    val subtitle = when (SessionKind.fromModality(heroDay.day.modality)) {
+        SessionKind.RUN -> stringResource(R.string.home_hero_run_subtitle, heroDay.exercises.size)
+        SessionKind.MOBILITY -> stringResource(R.string.home_hero_mobility_subtitle, heroDay.exercises.size)
+        SessionKind.STRENGTH -> stringResource(
+            R.string.home_hero_strength_subtitle,
+            heroDay.exercises.size,
+            if (heroDay.exercises.size != 1) "s" else "",
+        )
+    }
+
     Card(
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.primaryContainer,
-        ),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
             modifier = Modifier.padding(TreinosSpacing.spaceL),
-            verticalArrangement = Arrangement.spacedBy(TreinosSpacing.spaceXs),
+            verticalArrangement = Arrangement.spacedBy(TreinosSpacing.spaceS),
         ) {
-            when (today) {
-                is TodaySession.Today -> {
-                    val sessions = today.days
-                    val title = if (sessions.size == 1) {
-                        stringResource(R.string.home_hero_today, sessions.first().day.name)
-                    } else {
-                        stringResource(R.string.home_hero_today_hybrid, sessions.size)
-                    }
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.headlineLarge,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.semantics { heading() },
-                    )
-                    sessions.forEach { session ->
-                        val subtitle = when (SessionKind.fromModality(session.day.modality)) {
-                            SessionKind.RUN -> stringResource(R.string.home_hero_run_subtitle, session.exercises.size)
-                            SessionKind.MOBILITY -> stringResource(R.string.home_hero_mobility_subtitle, session.exercises.size)
-                            SessionKind.STRENGTH -> stringResource(
-                                R.string.home_hero_strength_subtitle,
-                                session.exercises.size,
-                                if (session.exercises.size != 1) "s" else "",
-                            )
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = session.day.name,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                                Text(
-                                    text = subtitle,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                )
-                            }
-                            Button(onClick = { onStartDay(session.day.id) }) {
-                                Text(stringResource(R.string.action_start))
-                            }
-                        }
-                    }
+            Text(
+                text = stringResource(R.string.home_next_workout_label),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
+            )
+            Text(
+                text = title,
+                style = MaterialTheme.typography.headlineLarge,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.semantics { heading() },
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(TreinosSpacing.spaceS),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Button(
+                    onClick = { onStartDay(heroDay.day.id) },
+                    modifier = Modifier.weight(1f),
+                ) { Text(stringResource(R.string.action_start)) }
+                OutlinedButton(onClick = onSkip) {
+                    Text(stringResource(R.string.home_skip_workout))
                 }
-                is TodaySession.Next -> {
-                    val next = today.days.firstOrNull { !it.day.isRestDay } ?: today.days.first()
-                    Text(
-                        text = stringResource(R.string.home_hero_rest),
-                        style = MaterialTheme.typography.headlineLarge,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.semantics { heading() },
-                    )
-                    Text(
-                        text = stringResource(R.string.home_hero_next, next.day.name),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                    )
-                }
-                TodaySession.Rest -> Unit
             }
         }
     }
@@ -944,33 +981,30 @@ private fun HomeQuickAction(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Button(
+    FilledTonalButton(
         onClick = onClick,
         modifier = modifier
-            .padding(PaddingValues(horizontal = 8.dp, vertical = 8.dp))
+            .heightIn(min = 56.dp)
             .minimumInteractiveComponentSize(),
-        colors = ButtonDefaults.buttonColors(
+        colors = ButtonDefaults.filledTonalButtonColors(
             containerColor = MaterialTheme.colorScheme.secondaryContainer,
             contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
         ),
+        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
     ) {
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                modifier = Modifier.size(18.dp),
-            )
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp),
-                maxLines = 1,
-                overflow = TextOverflow.Clip,
-                softWrap = false,
-            )
-        }
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            modifier = Modifier.size(18.dp),
+        )
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp),
+            maxLines = 1,
+            overflow = TextOverflow.Clip,
+            softWrap = false,
+        )
     }
 }
 
@@ -1729,65 +1763,6 @@ private fun ReviewPlanCard(reviewDate: String, onGenerate: () -> Unit, onPostpon
                 }
                 OutlinedButton(
                     onClick = onPostpone,
-                    modifier = Modifier.minimumInteractiveComponentSize(),
-                ) {
-                    Text(stringResource(R.string.home_review_postpone, REVIEW_POSTPONE_WEEKS))
-                }
-            }
-        }
-    }
-}
-
-/**
- * H6-6: card de revisão antecipada — sempre visível com plano `main`, mesmo
- * antes do prazo. "Revisar agora" roda a revisão com o histórico do ciclo.
- */
-@Composable
-private fun EarlyReviewCard(
-    reviewDate: String,
-    isReviewing: Boolean,
-    onReview: () -> Unit,
-    onPostpone: () -> Unit,
-) {
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .semantics(mergeDescendants = true) {
-                if (reviewDate.isNotBlank()) stateDescription = reviewStateDescription(reviewDate, false)
-            },
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.secondaryContainer,
-        ),
-    ) {
-        Column(
-            modifier = Modifier.padding(TreinosSpacing.spaceM),
-            verticalArrangement = Arrangement.spacedBy(TreinosSpacing.spaceXs),
-        ) {
-            Text(
-                text = stringResource(R.string.review_early_title),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.semantics { heading() },
-            )
-            Text(
-                text = if (reviewDate.isNotBlank()) {
-                    stringResource(R.string.review_early_desc, reviewDate)
-                } else {
-                    stringResource(R.string.review_early_desc_soon)
-                },
-                style = MaterialTheme.typography.bodyMedium,
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(TreinosSpacing.spaceXs)) {
-                BusyButton(
-                    busy = isReviewing,
-                    idleText = stringResource(R.string.review_menu_now),
-                    busyText = stringResource(R.string.review_reviewing),
-                    onClick = onReview,
-                    modifier = Modifier.minimumInteractiveComponentSize(),
-                )
-                OutlinedButton(
-                    onClick = onPostpone,
-                    enabled = !isReviewing,
                     modifier = Modifier.minimumInteractiveComponentSize(),
                 ) {
                     Text(stringResource(R.string.home_review_postpone, REVIEW_POSTPONE_WEEKS))

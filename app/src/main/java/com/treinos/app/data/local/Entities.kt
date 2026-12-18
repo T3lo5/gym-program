@@ -26,6 +26,7 @@ data class WorkoutPlanEntity(
     val version: Int = 1,
     val nextReviewAt: String? = null,
     val reviewAfterWeeks: Int = 4,
+    val lastReviewedAt: String? = null,
     val source: String = "local",
     @ColumnInfo(defaultValue = "main")
     val kind: String = "main",

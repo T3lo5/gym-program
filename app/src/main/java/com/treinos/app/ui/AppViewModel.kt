@@ -56,6 +56,7 @@ import com.treinos.app.data.health.healthConnectAvailability
 import com.treinos.app.data.health.healthPermissionState
 import com.treinos.app.data.prefs.AppPreferences
 import com.treinos.app.data.SyncDownloadResult
+import com.treinos.app.data.remote.BackendHttpException
 import com.treinos.app.data.remote.GenerateJobAck
 import com.treinos.app.data.remote.GenerateJobStatus
 import com.treinos.app.data.remote.GeneratePlanRequest
@@ -98,6 +99,7 @@ import com.treinos.app.ui.progression.LastPerformance
 import com.treinos.app.ui.progression.PersonalRecord
 import com.treinos.app.ui.progression.lastPerformanceFor
 import com.treinos.app.ui.progression.personalRecord
+import com.treinos.app.ui.nextWorkoutSelector
 import com.treinos.app.ui.progression.REVIEW_POSTPONE_WEEKS
 import com.treinos.app.ui.progression.completedSessionsSincePlan
 import com.treinos.app.ui.progression.cycleWeek
@@ -341,6 +343,9 @@ class AppViewModel(
     val runPlanBuilder: StateFlow<RunPlanBuilderState> = _runPlanBuilder.asStateFlow()
     private val _runPlanEditorPlanId = MutableStateFlow<Long?>(null)
     val runPlanEditorPlanId: StateFlow<Long?> = _runPlanEditorPlanId.asStateFlow()
+
+    private val _uiError = MutableStateFlow<UiError?>(null)
+    val uiError: StateFlow<UiError?> = _uiError.asStateFlow()
 
     fun closeRunPlanBuilder() {
         _runPlanEditorPlanId.value = null
@@ -1833,8 +1838,15 @@ class AppViewModel(
                         }
                         clearPendingEnvelope()
                     } ?: run {
-                        _message.value = context.getString(R.string.msg_job_no_plan)
+                        // Sem result mesmo estando done: limpa envelope para destravar UI.
+                        generationStartedAtMillis = 0L
                         clearPendingEnvelope()
+                        _generateError.value = UiError(
+                            title = context.getString(R.string.error_could_not, context.getString(R.string.verb_generate_workout)),
+                            message = context.getString(R.string.msg_job_no_plan),
+                            retryLabel = context.getString(R.string.common_retry),
+                        )
+                        _message.value = context.getString(R.string.msg_job_no_plan)
                     }
                 }
                 "failed" -> {
@@ -1853,8 +1865,24 @@ class AppViewModel(
                     // pending/running: ainda em andamento, nada a fazer.
                 }
             }
+        } catch (error: BackendHttpException) {
+            // 404/410 = job expirado/desconhecido (servidor reiniciou ou URL errada).
+            // Descarta o envelope para não prender a Home num loop morto.
+            if (error.code == 404 || error.code == 410) {
+                Log.w(TAG, "Job ${envelope.jobId} não encontrado (${error.code}); descartando envelope")
+                clearPendingEnvelope()
+                _generateError.value = uiErrorFrom(
+                    Exception(context.getString(R.string.msg_job_gone)),
+                    context,
+                    R.string.verb_check_generation,
+                )
+            } else {
+                Log.w(TAG, "Falha HTTP ao consultar job", error)
+                _generateError.value = uiErrorFrom(error, context, R.string.verb_check_generation)
+            }
         } catch (error: Exception) {
-            // 404 (job sumido) ou erro de rede: falha com retry, envelope mantido.
+            // Rede (timeout/DNS) ou servidor indisponível: não descarta o envelope.
+            // O usuário pode tentar de novo; o WorkManager também re-tenta.
             Log.w(TAG, "Falha ao consultar status do job", error)
             _generateError.value = uiErrorFrom(error, context, R.string.verb_check_generation)
         } finally {
@@ -1998,15 +2026,30 @@ class AppViewModel(
         _pendingGeneration.value = null
     }
 
-    /** Descarta o envelope local (usuário descartou o job falho). */
+    /** Descarta o envelope local (usuário descartou o job falho/pendente). */
     fun dismissPendingGeneration() {
         clearPendingEnvelope()
     }
 
-    private fun nextReviewAt(reviewAfterWeeks: Int): String =
+    /** Cancela/descarta geração pendente (UI chama). */
+    fun cancelPendingGeneration() {
+        clearPendingEnvelope()
+        _message.value = context.getString(R.string.msg_generation_cancelled)
+    }
+
+    /** Reenvia a geração usando o request guardado no envelope. */
+    fun retryPendingGeneration() {
+        retryFromEnvelope()
+    }
+
+    fun clearError() {
+        _uiError.value = null
+    }
+
+    private fun nextReviewAt(reviewAfterWeeks: Int, from: Instant = Instant.now()): String =
         // `Instant` não suporta ChronoUnit.WEEKS (mesmo bug do cutoff da
         // revisão): converte semanas em dias.
-        Instant.now().plus(reviewAfterWeeks.toLong() * 7L, ChronoUnit.DAYS).toString()
+        from.plus(reviewAfterWeeks.toLong() * 7L, ChronoUnit.DAYS).toString()
 
     // ---------------- Programas prontos (H4-10) ----------------
 
@@ -2060,6 +2103,7 @@ class AppViewModel(
             // H6-6: limpa a proposta anterior antes de pedir a nova.
             _reviewMessage.value = null
             _reviewChanges.value = emptyList()
+            _message.value = context.getString(R.string.review_reviewing)
             try {
                 // H6-6 regra 2: a janela cobre o que foi feito DESDE o início do
                 // plano vigente (`createdAt`, o começo do ciclo atual — aceitar
@@ -2151,6 +2195,7 @@ class AppViewModel(
             try {
                 val main = mainPlan()?.plan
                 val reviewAfterWeeks = main?.reviewAfterWeeks ?: 4
+                val reviewedAt = Instant.now().toString()
                 val planId = repository.saveGeneratedPlan(
                     GeneratePlanResponse(
                         workout = response.workout,
@@ -2162,6 +2207,7 @@ class AppViewModel(
                     ),
                     kind = "main",
                     mergeHybrid = true,
+                    lastReviewedAt = reviewedAt,
                 )
                 // H3-45: a revisão aprovada é o novo main; seleciona-o.
                 _selectedPlanId.value = planId
@@ -2254,12 +2300,55 @@ class AppViewModel(
                 return@launch
             }
             val todayWeekday = LocalDate.now().get(ChronoField.DAY_OF_WEEK)
-            when (val today = todaySessionSelector(plan.days, todayWeekday)) {
-                is TodaySession.Today -> {
-                    val target = today.days.first()
-                    startWorkout(target.day.id)
-                }
-                else -> _message.value = context.getString(R.string.msg_no_workout_today)
+            val lastCompletedDayId = sessions.value
+                .asSequence()
+                .filter { it.session.planId == plan.plan.id && it.session.status == "completed" }
+                .maxByOrNull { it.session.endedAt ?: it.session.startedAt }
+                ?.session
+                ?.dayId
+                ?.takeIf { it > 0L }
+            val next = nextWorkoutSelector(plan.days, todayWeekday, lastCompletedDayId)
+            val targetDay = when (next) {
+                is TodaySession.Today -> next.days.firstOrNull { !it.day.isRestDay } ?: next.days.firstOrNull()
+                is TodaySession.Next -> next.days.firstOrNull { !it.day.isRestDay } ?: next.days.firstOrNull()
+                TodaySession.Rest, null -> null
+            } ?: run {
+                _message.value = context.getString(R.string.msg_no_workout_today)
+                return@launch
+            }
+            startWorkout(targetDay.day.id)
+        }
+    }
+
+    fun skipTodayWorkout() {
+        viewModelScope.launch {
+            val plan = activePlan.value ?: run {
+                _message.value = context.getString(R.string.msg_no_workout_today)
+                return@launch
+            }
+            val todayWeekday = LocalDate.now().get(ChronoField.DAY_OF_WEEK)
+            val lastCompletedDayId = sessions.value
+                .asSequence()
+                .filter { it.session.planId == plan.plan.id && (it.session.status == "completed" || it.session.status == "skipped") }
+                .maxByOrNull { it.session.endedAt ?: it.session.startedAt }
+                ?.session
+                ?.dayId
+                ?.takeIf { it > 0L }
+            val target = when (val next = nextWorkoutSelector(plan.days, todayWeekday, lastCompletedDayId)) {
+                is TodaySession.Today -> next.days.firstOrNull { !it.day.isRestDay } ?: next.days.firstOrNull()
+                is TodaySession.Next -> next.days.firstOrNull { !it.day.isRestDay } ?: next.days.firstOrNull()
+                TodaySession.Rest -> null
+            } ?: run {
+                _message.value = context.getString(R.string.msg_no_workout_today)
+                return@launch
+            }
+            try {
+                repository.skipWorkout(plan.plan.id, target.day)
+                refreshHomeWidget()
+                syncWearState()
+                _message.value = context.getString(R.string.msg_workout_skipped)
+            } catch (error: Exception) {
+                _message.value = uiErrorMessage(error, context, R.string.msg_update_set_error)
             }
         }
     }

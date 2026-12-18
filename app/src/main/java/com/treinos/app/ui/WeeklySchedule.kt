@@ -70,6 +70,39 @@ fun todaySessionSelector(
     return TodaySession.Rest
 }
 
+/**
+ * Próximo treino por progressão real: última sessão concluída do plano → próximo
+ * dia no ciclo (ordem weekday/dayOrder, wrap). Sem histórico, cai no seletor por
+ * dia da semana (hoje/próximo). Pure function — relógio fora.
+ */
+/**
+ * Próximo treino por progressão real: último dia concluído/pulado no plano → próximo
+ * dia no ciclo (ordem weekday/dayOrder, wrap). Sem histórico, cai no seletor por
+ * dia da semana (hoje/próximo). Pure function — relógio fora.
+ */
+fun nextWorkoutSelector(
+    days: List<WorkoutDayWithExercises>,
+    todayWeekday: Int,
+    lastResolvedDayId: Long?,
+): TodaySession {
+    val ordered = days.filterNot { it.day.isRestDay }.sortedWith(
+        compareBy({ it.day.weekday ?: Int.MAX_VALUE }, { it.day.dayOrder })
+    )
+    if (ordered.isEmpty()) return TodaySession.Rest
+    if (lastResolvedDayId != null) {
+        val idx = ordered.indexOfFirst { it.day.id == lastResolvedDayId }
+        if (idx >= 0) {
+            val next = ordered[(idx + 1) % ordered.size]
+            return TodaySession.Next(listOf(next))
+        }
+    }
+    return when (val byDay = todaySessionSelector(days, todayWeekday)) {
+        is TodaySession.Today -> byDay
+        is TodaySession.Next -> byDay
+        TodaySession.Rest -> TodaySession.Next(listOf(ordered.first()))
+    }
+}
+
 /** Aba inicial: a de hoje quando hoje tem sessão; senão a da próxima sessão futura. */
 fun defaultModalityTab(
     days: List<WorkoutDayWithExercises>,
@@ -92,5 +125,5 @@ fun sessionsOnWeekday(
 /** Rótulo do plano contando sessões (dias podem repetir por weekday). */
 fun planVolumeLabel(plan: com.treinos.app.data.local.WorkoutPlanWithDetails): String {
     val sessions = plan.days.size
-    return "$sessions sessão${if (sessions != 1) "s" else ""}/semana"
+    return "$sessions ${if (sessions != 1) "sessões" else "sessão"}/semana"
 }

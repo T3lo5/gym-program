@@ -91,6 +91,9 @@
     <string name="home_hero_today_hybrid">Hoje — %1$d sessões</string>
     <string name="home_hero_rest">Hoje é descanso</string>
     <string name="home_hero_next">Próximo: %1$s</string>
+    <string name="home_next_workout_label">Próximo treino</string>
+    <string name="home_skip_workout">Pular</string>
+    <string name="msg_workout_skipped">Treino pulado. Próximo na fila.</string>
     <string name="home_hero_run_subtitle">Corrida • %1$d bloco(s)</string>
     <string name="home_hero_mobility_subtitle">Mobilidade • %1$d rotina(s)</string>
     <string name="home_hero_strength_subtitle">%1$d exercício%2$s</string>
@@ -123,6 +126,8 @@
     <!-- H3-40: card de geração pendente na Home -->
     <string name="home_pending_titulo_andamento">Geração em andamento</string>
     <string name="home_pending_subtitulo_andamento">Seu treino está sendo preparado. Toque em Atualizar para ver se já ficou pronto.</string>
+    <string name="home_pending_subtitulo_falhou">Não deu para concluir a geração. Você pode tentar de novo.</string>
+    <string name="home_pending_job">Job %1$s</string>
     <string name="home_pending_titulo_falhou">A geração falhou</string>
     <string name="home_pending_btn_atualizar">Atualizar</string>
     <string name="home_pending_btn_cancelar">Cancelar</string>
@@ -758,6 +763,7 @@
     <string name="msg_source_ai">com IA</string>
     <string name="msg_source_local">local</string>
     <string name="msg_job_no_plan">Job concluído sem plano.</string>
+    <string name="msg_job_gone">Geração não encontrada (servidor reiniciou ou expirou). Toque em Tentar de novo.</string>
     <string name="msg_generation_cancelled">Geração cancelada.</string>
     <string name="msg_generation_failed">Falha na geração</string>
     <string name="msg_no_plan_to_review">Nenhum plano ativo para revisar.</string>
@@ -995,7 +1001,7 @@
          explica e pede cada uma, em vez de o usuário adivinhar em
          Configurações. -->
     <string name="permissions_title">Permissões</string>
-    <string name="permissions_body">O que falta para o app funcionar por completo — toque para conceder agora:</string>
+    <string name="permissions_body">Ative o que faltar para notificações e atualizações funcionarem.</string>
     <string name="permissions_notifications">Notificações do fim do descanso</string>
     <string name="permissions_health">Health Connect (treinos, peso e passos)</string>
     <string name="permissions_install">Instalar atualizações do app</string>
